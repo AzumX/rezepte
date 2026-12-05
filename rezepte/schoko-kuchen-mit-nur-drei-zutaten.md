@@ -42,10 +42,7 @@ hinzugefuegt: '2026-12-05'
 
 ### Außerdem
 
-- Springform (20 cm Ø)
 - Butter für die Form
-- Alufolie
-- tiefes Backblech
 
 ## Zubereitung
 
@@ -55,6 +52,8 @@ hinzugefuegt: '2026-12-05'
 4. Springform in ein tiefes Backblech stellen. Kochendes Wasser ins Blech füllen, sodass die Form gut zur Hälfte im Wasser steht. Im heißen Ofen (Mitte) ca. 20 Minuten backen.
 
 ## Notizen
+
+Außerdem: Springform (20 cm Ø), Alufolie, tiefes Backblech.
 
 Ca. 330 kcal pro Stück.
 
