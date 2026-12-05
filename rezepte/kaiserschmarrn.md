@@ -57,7 +57,6 @@ pruefen_grund: Zeit nicht im Screenshot (geschätzt)
 
 ## Notizen
 
-Dazu passt Apfelmus.
 
 ## Original
 
