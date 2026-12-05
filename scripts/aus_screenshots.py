@@ -38,7 +38,8 @@ def main(spec_datei, quelle):
             print("übersprungen (schon da):", r["title"])
             continue
         slug = slugify(r["title"])
-        if (REZEPTE / f"{slug}.md").exists() and not r.pop("doppelt_ok", False):
+        doppelt_ok = r.pop("doppelt_ok", False)
+        if (REZEPTE / f"{slug}.md").exists() and not doppelt_ok:
             print(f"WARNUNG: '{r['title']}' gibt es schon ({slug}.md) – übersprungen. "
                   "Als Duplikat in daten/ohne-rezept.yaml eintragen oder 'doppelt_ok: true' setzen.")
             continue
