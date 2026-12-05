@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#b5502b">
+  <title>Rezepte</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="topbar">
+      <a href="#/" class="brand">Rezepte</a>
+      <nav class="tabs">
+        <a href="#/" data-tab="liste">Alle</a>
+        <a href="#/einkauf" data-tab="einkauf">Einkauf <span id="einkauf-zahl" class="badge" hidden></span></a>
+        <a href="#/neu" data-tab="neu" aria-label="Rezept hinzufügen" class="plus">＋</a>
+      </nav>
+    </div>
+    <div class="suche" id="suchleiste">
+      <input id="suche" type="search" placeholder="Suchen: Titel, Zutat, Stichwort …" autocomplete="off">
+      <button id="filter-knopf" class="knopf-klein" type="button">Filter <span id="filter-zahl" class="badge" hidden></span></button>
+    </div>
+  </header>
+
+  <main id="inhalt"><p class="leer">Lade Rezepte …</p></main>
+
+  <dialog id="filter-dialog">
+    <form method="dialog">
+      <div class="dialog-kopf">
+        <h2>Filter</h2>
+        <button value="ok" class="knopf">Fertig</button>
+      </div>
+      <div id="filter-gruppen"></div>
+      <div class="dialog-fuss">
+        <button type="button" id="filter-reset" class="knopf-link">Alle Filter zurücksetzen</button>
+        <label class="sortierung">Sortieren:
+          <select id="sortierung">
+            <option value="az">A–Z</option>
+            <option value="neu">Neueste zuerst</option>
+            <option value="zeit">Schnellste zuerst</option>
+          </select>
+        </label>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="bild-dialog"><form method="dialog"><button class="bild-zu">✕</button><img id="bild-gross" alt=""></form></dialog>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
