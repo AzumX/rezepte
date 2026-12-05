@@ -56,7 +56,7 @@ pruefen_grund: Zeit nicht im Screenshot; Zuckermengen in Schritten (3+2 EL) pass
 
 ## Notizen
 
-Auflaufform ca. 20 × 30 cm (für die Originalmenge für 4 Personen).
+Auflaufform ca. 20 × 30 cm.
 
 ## Original
 
