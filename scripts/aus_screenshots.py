@@ -22,6 +22,10 @@ def schon_verarbeitet():
     for p in REZEPTE.glob("*.md"):
         meta, _ = lese_rezept(p)
         fertig.update(meta.get("screenshots") or [])
+    ohne = REZEPTE.parent / "daten" / "ohne-rezept.yaml"
+    if ohne.exists():
+        for e in yaml.safe_load(ohne.read_text(encoding="utf-8")) or []:
+            fertig.update(e.get("screenshots") or [])
     return fertig
 
 
