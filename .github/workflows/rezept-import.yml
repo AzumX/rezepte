@@ -1,0 +1,67 @@
+name: Rezept per Link importieren
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+jobs:
+  import:
+    # Nur Issues vom Repo-Besitzer, die mit "Rezept:" beginnen (Formular "Neues Rezept per Link").
+    if: startsWith(github.event.issue.title, 'Rezept:') && github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml requests beautifulsoup4
+      - name: Link aus dem Issue lesen und importieren
+        id: imp
+        env:
+          BODY: ${{ github.event.issue.body }}
+          TITLE: ${{ github.event.issue.title }}
+        run: |
+          URL=$(printf '%s\n%s' "$BODY" "$TITLE" | grep -oE 'https?://[^ )>"]+' | head -n1)
+          NOTIZ=$(printf '%s' "$BODY" | awk '/^### Notiz/{f=1;next} /^### /{f=0} f' | grep -v '_No response_' | sed '/^\s*$/d')
+          if [ -z "$URL" ]; then echo "fehler=Kein Link gefunden." >> "$GITHUB_OUTPUT"; exit 0; fi
+          set +e
+          DATEI=$(python scripts/import_url.py "$URL" "$NOTIZ")
+          CODE=$?
+          set -e
+          if [ $CODE -ne 0 ] && [ $CODE -ne 2 ]; then echo "fehler=Import fehlgeschlagen (Seite nicht erreichbar?)." >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "datei=${DATEI#$GITHUB_WORKSPACE/}" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+      - name: Speichern
+        if: steps.imp.outputs.datei
+        run: |
+          git config user.name "rezept-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add rezepte bilder
+          git commit -m "Rezept importiert: ${{ github.event.issue.number }}"
+          git push
+          gh workflow run pages.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Rückmeldung
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DATEI: ${{ steps.imp.outputs.datei }}
+          CODE: ${{ steps.imp.outputs.code }}
+          FEHLER: ${{ steps.imp.outputs.fehler }}
+          NR: ${{ github.event.issue.number }}
+        run: |
+          if [ -n "$DATEI" ]; then
+            ID=$(basename "$DATEI" .md)
+            MSG="✅ Importiert: [$DATEI](../blob/main/$DATEI). In ein paar Minuten in der App: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/#/r/$ID"
+            [ "$CODE" = "2" ] && MSG="$MSG"$'\n\n'"⚠️ Auf der Seite war kein strukturiertes Rezept – es wurde ein Platzhalter angelegt. Bitte Zutaten und Schritte ergänzen (Datei auf GitHub bearbeiten)."
+            gh issue comment "$NR" --body "$MSG"
+            gh issue close "$NR"
+          else
+            gh issue comment "$NR" --body "❌ ${FEHLER:-Import fehlgeschlagen.} Details im Actions-Log."
+          fi

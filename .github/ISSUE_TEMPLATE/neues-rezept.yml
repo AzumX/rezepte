@@ -1,0 +1,16 @@
+name: Neues Rezept per Link
+description: Rezept-Link einfügen – das Rezept wird automatisch importiert.
+title: "Rezept: "
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Link zum Rezept
+      placeholder: https://www.chefkoch.de/rezepte/…
+    validations:
+      required: true
+  - type: textarea
+    id: notiz
+    attributes:
+      label: Notiz (optional)
+      description: Wird unter „Notizen“ im Rezept gespeichert.
