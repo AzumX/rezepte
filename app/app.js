@@ -5,6 +5,9 @@ const KAT_NAMEN = {
   gang: "Gang", kueche: "Küche", ernaehrung: "Ernährung", aufwand: "Aufwand",
   saison: "Saison", hauptzutat: "Hauptzutat", geraet: "Zubereitung",
 };
+const STATUS_TEXT = { pruefen: "zu prüfen", ausgeblendet: "ausgeblendete" };
+const NW_TEXT = [["kcal", "Kalorien", "kcal"], ["fett", "Fett", "g"], ["kohlenhydrate", "Kohlenhydrate", "g"],
+  ["zucker", "davon Zucker", "g"], ["ballaststoffe", "Ballaststoffe", "g"], ["eiweiss", "Eiweiß", "g"]];
 const AUFWAND_TEXT = { schnell: "schnell (bis 30 Min.)", mittel: "mittel (30–60 Min.)", aufwendig: "aufwendig (über 60 Min.)" };
 
 const state = {
@@ -15,7 +18,11 @@ const state = {
   sortierung: localStorage.getItem("sortierung") || "az",
   einkauf: JSON.parse(localStorage.getItem("einkauf") || "[]"),
   portionen: JSON.parse(localStorage.getItem("portionen") || "{}"),
+  ausgeblendet: JSON.parse(localStorage.getItem("ausgeblendet") || "[]"),
+  geprueft: JSON.parse(localStorage.getItem("geprueft") || "[]"),
+  status: localStorage.getItem("status") || "",   // "", "pruefen", "ausgeblendet"
 };
+const istPruefen = (r) => r.pruefen && !state.geprueft.includes(r.id);
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -26,6 +33,9 @@ const speichern = () => {
   localStorage.setItem("sortierung", state.sortierung);
   localStorage.setItem("einkauf", JSON.stringify(state.einkauf));
   localStorage.setItem("portionen", JSON.stringify(state.portionen));
+  localStorage.setItem("ausgeblendet", JSON.stringify(state.ausgeblendet));
+  localStorage.setItem("geprueft", JSON.stringify(state.geprueft));
+  localStorage.setItem("status", state.status);
 };
 
 // ------------------------------------------------------------ Laden
@@ -65,6 +75,9 @@ function route() {
 function gefiltert() {
   const woerter = norm(state.suche).split(/\s+/).filter(Boolean);
   let liste = state.rezepte.filter((r) => woerter.every((w) => r._suche.includes(w)));
+  liste = state.status === "ausgeblendet" ? liste.filter((r) => state.ausgeblendet.includes(r.id))
+    : liste.filter((r) => !state.ausgeblendet.includes(r.id));
+  if (state.status === "pruefen") liste = liste.filter(istPruefen);
   for (const [kat, werte] of Object.entries(state.filter)) {
     if (!werte.length) continue;
     liste = liste.filter((r) => alsListe(r[kat]).some((v) => werte.includes(v)));
@@ -80,16 +93,19 @@ function gefiltert() {
 function zeigeListe() {
   const liste = gefiltert();
   const aktiv = Object.entries(state.filter).flatMap(([k, ws]) => ws.map((w) => [k, w]));
+  if (state.status) aktiv.unshift(["status", STATUS_TEXT[state.status]]);
   $("#inhalt").innerHTML = `
     ${aktiv.length ? `<div class="aktive-filter">${aktiv.map(([k, w]) =>
       `<button class="chip an" data-weg="${esc(k)}|${esc(w)}">${esc(w)} ✕</button>`).join("")}</div>` : ""}
-    <p class="anzahl">${liste.length} von ${state.rezepte.length} Rezepten
+    ${state.status === "pruefen" ? `<p class="hinweis">Prüfliste: Rezepte, bei denen beim Abtippen etwas unklar war. Öffne ein Rezept, vergleiche mit dem Original und tippe auf „Als geprüft markieren“.</p>` : ""}
+    <p class="anzahl">${liste.length} von ${state.rezepte.length - (state.status === "ausgeblendet" ? 0 : state.ausgeblendet.length)} Rezepten
       ${liste.length ? `<button class="knopf-link" id="zufall">🎲 Zufall</button>` : ""}</p>
     <ul class="karten">${liste.map(karte).join("")}</ul>
     ${liste.length ? "" : `<p class="leer">Nichts gefunden.</p>`}`;
   $("#inhalt").querySelectorAll("[data-weg]").forEach((b) => b.onclick = () => {
     const [k, w] = b.dataset.weg.split("|");
-    state.filter[k] = state.filter[k].filter((x) => x !== w);
+    if (k === "status") state.status = "";
+    else state.filter[k] = state.filter[k].filter((x) => x !== w);
     speichern(); baueFilter(); zeigeListe();
   });
   const z = $("#zufall");
@@ -103,7 +119,7 @@ function karte(r) {
     .filter(Boolean).join(" · ");
   return `<li><a class="karte" href="#/r/${encodeURIComponent(r.id)}">
     ${bild ? `<img loading="lazy" src="${esc(bild)}" alt="">` : `<div class="kein-bild">🍽️</div>`}
-    <div><strong>${esc(r.title)}</strong>${r.pruefen ? ` <span class="pruefen" title="${esc(r.pruefen_grund || "bitte prüfen")}">prüfen</span>` : ""}
+    <div><strong>${esc(r.title)}</strong>${istPruefen(r) ? ` <span class="pruefen" title="${esc(r.pruefen_grund || "bitte prüfen")}">prüfen</span>` : ""}
     <small>${esc(info)}</small></div></a></li>`;
 }
 
@@ -113,7 +129,12 @@ function baueFilter() {
   for (const r of state.rezepte) for (const k of Object.keys(KAT_NAMEN)) for (const v of alsListe(r[k])) {
     zaehl[k] = zaehl[k] || {}; zaehl[k][v] = (zaehl[k][v] || 0) + 1;
   }
-  $("#filter-gruppen").innerHTML = Object.entries(KAT_NAMEN).map(([k, name]) => {
+  const nPruefen = state.rezepte.filter((r) => istPruefen(r) && !state.ausgeblendet.includes(r.id)).length;
+  const statusGruppe = `<fieldset><legend>Status</legend>
+    <button type="button" class="chip${state.status === "pruefen" ? " an" : ""}" data-status="pruefen">⚠️ zu prüfen <small>${nPruefen}</small></button>
+    ${state.ausgeblendet.length ? `<button type="button" class="chip${state.status === "ausgeblendet" ? " an" : ""}" data-status="ausgeblendet">🙈 ausgeblendete <small>${state.ausgeblendet.length}</small></button>` : ""}
+    </fieldset>`;
+  $("#filter-gruppen").innerHTML = statusGruppe + Object.entries(KAT_NAMEN).map(([k, name]) => {
     const werte = (state.kategorien[k] || []).filter((v) => zaehl[k]?.[v]);
     if (!werte.length) return "";
     return `<fieldset><legend>${name}</legend>${werte.map((v) => {
@@ -121,7 +142,11 @@ function baueFilter() {
       return `<button type="button" class="chip${an ? " an" : ""}" data-k="${esc(k)}" data-v="${esc(v)}">${esc(k === "aufwand" ? AUFWAND_TEXT[v] : v)} <small>${zaehl[k][v]}</small></button>`;
     }).join("")}</fieldset>`;
   }).join("");
-  $("#filter-gruppen").querySelectorAll(".chip").forEach((b) => b.onclick = () => {
+  $("#filter-gruppen").querySelectorAll("[data-status]").forEach((b) => b.onclick = () => {
+    state.status = state.status === b.dataset.status ? "" : b.dataset.status;
+    speichern(); baueFilter(); zeigeListe();
+  });
+  $("#filter-gruppen").querySelectorAll(".chip[data-k]").forEach((b) => b.onclick = () => {
     const { k, v } = b.dataset;
     const ws = state.filter[k] || [];
     state.filter[k] = ws.includes(v) ? ws.filter((x) => x !== v) : [...ws, v];
@@ -133,7 +158,7 @@ function baueFilter() {
 }
 
 $("#filter-knopf").onclick = () => $("#filter-dialog").showModal();
-$("#filter-reset").onclick = () => { state.filter = {}; speichern(); baueFilter(); zeigeListe(); };
+$("#filter-reset").onclick = () => { state.filter = {}; state.status = ""; speichern(); baueFilter(); zeigeListe(); };
 $("#sortierung").onchange = (e) => { state.sortierung = e.target.value; speichern(); zeigeListe(); };
 let suchTimer;
 $("#suche").addEventListener("input", (e) => {
@@ -142,7 +167,7 @@ $("#suche").addEventListener("input", (e) => {
 });
 
 function aktualisiereBadges() {
-  const nf = Object.values(state.filter).reduce((s, w) => s + w.length, 0);
+  const nf = Object.values(state.filter).reduce((s, w) => s + w.length, 0) + (state.status ? 1 : 0);
   const fb = $("#filter-zahl"); fb.hidden = !nf; fb.textContent = nf;
   const offen = state.einkauf.filter((e) => !e.erledigt).length;
   const eb = $("#einkauf-zahl"); eb.hidden = !offen; eb.textContent = offen;
@@ -181,15 +206,22 @@ function zeigeRezept(id) {
     `<a class="chip" href="#/" data-k="${esc(k)}" data-v="${esc(v)}">${esc(k === "aufwand" ? AUFWAND_TEXT[v] || v : v)}</a>`)).join("");
   const zeiten = [r.zeit_vorbereitung && `Vorbereitung ${r.zeit_vorbereitung} Min.`, r.zeit_gesamt && `Gesamt ${r.zeit_gesamt} Min.`].filter(Boolean).join(" · ");
   const bearbeiten = `https://github.com/${CFG.repo}/edit/${CFG.branch}/${r.datei}`;
+  const ausgeblendet = state.ausgeblendet.includes(id);
+  const varianten = (r.varianten || []).map((v) => state.rezepte.find((x) => x.id === v)).filter(Boolean);
 
   $("#inhalt").innerHTML = `
     <article class="rezept">
       <a href="#/" class="zurueck" onclick="if(history.length>1){history.back();return false}">← Übersicht</a>
       <h1>${esc(r.title)}</h1>
-      ${r.pruefen ? `<p class="hinweis">⚠️ ${esc(r.pruefen_grund || "Dieses Rezept sollte noch geprüft werden.")}</p>` : ""}
+      ${istPruefen(r) ? `<div class="hinweis">⚠️ ${esc(r.pruefen_grund || "Dieses Rezept sollte noch geprüft werden.")}
+        <div class="knopfreihe"><button type="button" class="knopf-klein" id="geprueft">✓ Als geprüft markieren</button>
+        <a class="knopf-link" href="${esc(bearbeiten)}" target="_blank" rel="noopener">Korrigieren ↗</a></div></div>` : ""}
+      ${ausgeblendet ? `<p class="hinweis">🙈 Dieses Rezept ist ausgeblendet und erscheint nicht in der Suche.</p>` : ""}
       <div class="chips">${meta}</div>
       ${zeiten ? `<p class="zeiten">⏱ ${esc(zeiten)}</p>` : ""}
-      ${r.bilder?.length ? `<div class="galerie">${r.bilder.map((b) => `<img loading="lazy" src="${esc(b)}" alt="" data-gross="${esc(b)}">`).join("")}</div>` : ""}
+      ${r.bilder?.length ? `<div class="galerie">${r.bilder.map((b, i) => `<img loading="lazy" src="${esc(b)}" alt="" data-bild="${i}">`).join("")}</div>
+        ${r.bilder.length > 1 ? `<button type="button" class="knopf-link" data-bild="0">📜 Alle ${r.bilder.length} Bilder am Stück ansehen</button>` : ""}` : ""}
+      ${varianten.length ? `<section class="varianten"><h2>Varianten</h2><ul class="karten">${varianten.map(karte).join("")}</ul></section>` : ""}
 
       <section>
         <div class="zutaten-kopf">
@@ -209,11 +241,30 @@ function zeigeRezept(id) {
         <ol class="schritte">${(r.schritte || []).map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
       </section>
 
+      ${r.naehrwerte ? `<section class="naehrwerte"><div class="zutaten-kopf"><h2>Nährwerte</h2>
+        <div class="umschalter" id="nw-basis"><button type="button" data-b="portion">pro Portion</button><button type="button" data-b="100g">pro 100 g</button></div></div>
+        <table id="nw-tabelle"></table>
+        <p class="klein-hinweis" id="nw-info"></p>
+        <div class="knopfreihe">
+          ${navigator.share ? `<button type="button" class="knopf" id="nw-teilen">📤 Nährwerte teilen</button>` : ""}
+          <button type="button" class="knopf-zweit" id="nw-kopieren">Kopieren</button>
+          <button type="button" class="knopf-zweit" id="nw-csv">CSV</button>
+        </div>
+        <details class="klein-hinweis"><summary>So kommt das in Samsung Health</summary>
+          Samsung Health → <b>Essen</b> → Mahlzeit wählen → Suche → <b>Lebensmittel hinzufügen / Eigenes Lebensmittel</b>.
+          Name, Portionsgröße und die Werte von oben übernehmen (mit „Teilen“ oder „Kopieren“ hast du sie als Text daneben).
+          Einmal angelegt, findest du das Rezept dort beim nächsten Mal direkt.<br>
+          <b>MyFitnessPal, Cronometer, Yazio & Co.</b> können Rezepte per Link importieren – nimm dafür diesen Link:
+          <a href="${esc(seitenLink(r))}" target="_blank" rel="noopener">${esc(seitenLink(r))}</a>
+        </details>
+      </section>` : ""}
+
       ${r.notizen ? `<section><h2>Notizen</h2><p class="notizen">${esc(r.notizen).replace(/\n/g, "<br>")}</p></section>` : ""}
 
       <footer class="rezept-fuss">
         ${r.quelle ? `<a href="${esc(r.quelle)}" target="_blank" rel="noopener">Originalquelle (${esc(r.quelle_typ || new URL(r.quelle).hostname)}) ↗</a>` : ""}
         <a href="${esc(bearbeiten)}" target="_blank" rel="noopener">Auf GitHub bearbeiten ↗</a>
+        <button type="button" class="knopf-link" id="ausblenden">${ausgeblendet ? "👁 Wieder einblenden" : "🙈 Für mich ausblenden"}</button>
       </footer>
     </article>`;
   window.scrollTo(0, 0);
@@ -246,9 +297,84 @@ function zeigeRezept(id) {
     state.filter = { [a.dataset.k]: [a.dataset.v] }; state.suche = ""; $("#suche").value = "";
     speichern(); baueFilter();
   });
-  $("#inhalt").querySelectorAll("[data-gross]").forEach((img) => img.onclick = () => {
-    $("#bild-gross").src = img.dataset.gross; $("#bild-dialog").showModal();
+  $("#inhalt").querySelectorAll("[data-bild]").forEach((el) => el.onclick = () => zeigeBilder(r, +el.dataset.bild));
+  $("#ausblenden").onclick = () => {
+    state.ausgeblendet = ausgeblendet ? state.ausgeblendet.filter((x) => x !== id) : [...state.ausgeblendet, id];
+    speichern(); baueFilter(); zeigeRezept(id);
+  };
+  const gp = $("#geprueft");
+  if (gp) gp.onclick = () => {
+    state.geprueft = [...new Set([...state.geprueft, id])]; speichern(); baueFilter();
+    // Dauerhaft im Repo speichern: Issue anlegen, die GitHub Action entfernt dann "pruefen" aus der Datei.
+    const u = new URL(`https://github.com/${CFG.repo}/issues/new`);
+    u.searchParams.set("title", "Geprüft: " + id);
+    u.searchParams.set("body", `Rezept „${r.title}“ wurde geprüft. Einfach auf „Create“ tippen – der Hinweis wird dann aus der Datei entfernt.`);
+    window.open(u.toString(), "_blank");
+    zeigeRezept(id);
+  };
+  if (r.naehrwerte) zeigeNaehrwerte(r);
+}
+
+// ------------------------------------------------------------ Bilder am Stück
+function zeigeBilder(r, start) {
+  const d = $("#bild-dialog");
+  $("#bilder-strom").innerHTML = r.bilder.map((b, i) => `<img src="${esc(b)}" alt="Bild ${i + 1}" id="strom-${i}">`).join("");
+  d.showModal();
+  const ziel = $("#strom-" + start);
+  const hin = () => ziel.scrollIntoView({ block: "start" });
+  ziel.complete ? hin() : ziel.addEventListener("load", hin, { once: true });
+}
+
+// ------------------------------------------------------------ Nährwerte
+function seitenLink(r) {
+  return new URL(`r/${encodeURIComponent(r.id)}.html`, location.href.split("#")[0]).toString();
+}
+function nwZahl(v, einheit) {
+  if (v == null) return "–";
+  return einheit === "kcal" ? String(Math.round(v)) : (Math.round(v * 10) / 10).toLocaleString("de-DE");
+}
+function zeigeNaehrwerte(r) {
+  const nw = r.naehrwerte;
+  const proStueck = /blech|form|brot|kranz|ansatz|glas|flasche/i.test(r.portionen_einheit || "") && (r.portionen || 1) === 1;
+  let basis = localStorage.getItem("nw-basis-" + r.id) || (proStueck && nw.pro_100g ? "100g" : "portion");
+  const einzahl = (w) => w.split(" ")[0].replace(/(?<!ch)(ln|en)$/, (m) => m[0]).replace(/(ins|ails|ies)$/, (m) => m.slice(0, -1)).replace(/kse$/, "ks");
+  const portionName = !r.portionen_einheit ? "1 Portion" : (r.portionen || 1) === 1 ? `1 ${r.portionen_einheit}` : `1 ${einzahl(r.portionen_einheit)}`;
+  const werte = () => (basis === "100g" && nw.pro_100g ? nw.pro_100g : nw.pro_portion);
+  const groesse = () => (basis === "100g" ? "100 g" : `${portionName}${nw.portion_g ? ` (ca. ${nw.portion_g} g)` : ""}`);
+  const text = () => {
+    const w = werte();
+    return [`${r.title} – ${groesse()}`, ...NW_TEXT.map(([k, n, e]) => `${n}: ${nwZahl(w[k], e)} ${e}`),
+      `(${nw.quelle === "geschätzt" ? "aus den Zutaten geschätzt" : nw.quelle})`, seitenLink(r)].join("\n");
+  };
+  const zeichne = () => {
+    const w = werte();
+    $("#nw-basis").querySelectorAll("button").forEach((b) => {
+      b.classList.toggle("an", b.dataset.b === basis);
+      b.hidden = b.dataset.b === "100g" && !nw.pro_100g;
+    });
+    $("#nw-tabelle").innerHTML = `<caption>${esc(groesse())}</caption>` + NW_TEXT.map(([k, n, e]) =>
+      `<tr class="${k === "zucker" ? "eingerueckt" : ""}${k === "kcal" ? " gross" : ""}"><th>${n}</th><td>${nwZahl(w[k], e)} ${e}</td></tr>`).join("");
+    const luecken = [...(nw.fehlend || []), ...(nw.ohne_menge || [])];
+    $("#nw-info").innerHTML = nw.quelle === "geschätzt"
+      ? `Aus den Zutaten geschätzt (Richtwerte).${luecken.length ? ` <b>Nicht mitgerechnet:</b> ${esc(luecken.join(", "))}.` : ""}`
+      : `Quelle: ${esc(nw.quelle)}`;
+  };
+  zeichne();
+  $("#nw-basis").querySelectorAll("button").forEach((b) => b.onclick = () => {
+    basis = b.dataset.b; localStorage.setItem("nw-basis-" + r.id, basis); zeichne();
   });
+  const t = $("#nw-teilen");
+  if (t) t.onclick = () => navigator.share({ title: `Nährwerte: ${r.title}`, text: text() }).catch(() => {});
+  $("#nw-kopieren").onclick = (e) => navigator.clipboard.writeText(text()).then(() => (e.target.textContent = "✓ Kopiert"));
+  $("#nw-csv").onclick = () => {
+    const w = werte();
+    const kopf = ["Name", "Portion", ...NW_TEXT.map(([, n, e]) => `${n} (${e})`)];
+    const zeile = [r.title, groesse(), ...NW_TEXT.map(([k]) => w[k] ?? "")];
+    const csv = [kopf, zeile].map((z) => z.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv" }));
+    a.download = `naehrwerte-${r.id}.csv`; a.click();
+  };
 }
 
 // ------------------------------------------------------------ Einkaufsliste

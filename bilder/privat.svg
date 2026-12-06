@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 800" width="600" height="800">
+  <rect width="600" height="800" fill="#f4ede6"/>
+  <rect x="40" y="40" width="520" height="720" rx="28" fill="#fff" stroke="#e2d3c4" stroke-width="4"/>
+  <g transform="translate(300 300)" fill="none" stroke="#b5502b" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="-80" y="-10" width="160" height="130" rx="18" fill="#f9e3d8"/>
+    <path d="M-50 -10 v-40 a50 50 0 0 1 100 0 v40"/>
+    <circle cx="0" cy="55" r="12" fill="#b5502b" stroke="none"/>
+  </g>
+  <text x="300" y="530" text-anchor="middle" font-family="Georgia, serif" font-size="40" fill="#3b2a20">Privates Rezept</text>
+  <text x="300" y="585" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="24" fill="#7a6455">Original-Screenshot aus einem Chat –</text>
+  <text x="300" y="620" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="24" fill="#7a6455">nicht öffentlich gespeichert</text>
+</svg>

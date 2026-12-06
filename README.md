@@ -55,3 +55,13 @@ Die Mengen werden automatisch erkannt („1 ½ EL“, „2-3 Zehen“, „200ml�
 
 1. Repo öffentlich machen (Settings → General → Danger Zone → Change visibility).
 2. Settings → Pages → Source: **GitHub Actions**.
+
+## Weitere Funktionen
+
+- **Nährwerte:** werden beim Bauen aus den Zutaten geschätzt (`scripts/naehrwerte.py`, Werte pro 100 g für ~200 Zutaten). Eigene Werte im Frontmatter haben Vorrang:
+  `naehrwerte: {kcal: 520, eiweiss: 30, kohlenhydrate: 45, zucker: 8, fett: 22, ballaststoffe: 6, quelle: "laut Rezept"}`.
+  In der App: Teilen/Kopieren/CSV pro Portion oder pro 100 g. Jedes Rezept hat außerdem eine Seite `r/<id>.html` mit schema.org-Daten für den Rezept-Import per Link (MyFitnessPal, Cronometer …).
+- **Varianten:** Gruppen gleicher Gerichte stehen in `daten/varianten.yaml`.
+- **Prüfliste:** Filter → Status „zu prüfen“. „Als geprüft markieren“ legt ein Issue `Geprüft: <id>` an; die Action entfernt dann `pruefen` aus der Datei.
+- **Ausblenden:** pro Gerät in der App (wird im Browser gespeichert).
+- **Private Screenshots** (Chats): `privat: true` und `bilder: [../bilder/privat.svg]` statt des Originals.

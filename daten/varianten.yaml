@@ -1,0 +1,28 @@
+# Gruppen von Rezepten für dasselbe Gericht (aus verschiedenen Quellen oder als Abwandlung).
+# Die App zeigt bei jedem Rezept der Gruppe die anderen als "Varianten" an.
+- name: Bananenbrot
+  rezepte: [bananenbrot-mit-blaubeeren, bananenbrot-ohne-zucker-mit-rosinen-und-kokos, sattmacher-bananenbrot-mit-heidelbeeren, schoko-bananenbrot-mit-quark]
+- name: Nasi Goreng
+  rezepte: [nasi-goreng-emmi, nasi-goreng-mit-ei-und-gemuese]
+- name: Gebratene Nudeln
+  rezepte: [chinesisch-gebratene-nudeln-mit-huehnchenfleisch-ei-und-gemuese, gebratene-nudeln-mit-gemuese-und-ei]
+- name: Blumenkohl-Pizza
+  rezepte: [blumenkohl-pizza, blumenkohlpizza]
+- name: Frikadellen
+  rezepte: [omas-beste-frikadellen, frikadellen-mit-kartoffelpueree-und-pilzrahm]
+- name: Thunfisch-Frikadellen
+  rezepte: [thunfisch-frikadellen-mit-haferflocken, thunfischfrikadellen]
+- name: Hafer-Beeren-Kekse
+  rezepte: [hafer-beeren-kekse-fuer-babys-blw, hafer-beeren-kekse-ohne-zucker]
+- name: Chia-Vanillepudding
+  rezepte: [chia-vanillepudding, chia-vanillepudding-mit-warmer-beerensosse]
+- name: Bananen-Pfannkuchen
+  rezepte: [bananen-pfannkuchen-3-zutaten, bananen-pfannkuchen-mit-suessstoff-kalorienarm]
+- name: Gnocchi mit Putenhack
+  rezepte: [feierabend-gnocchi-mit-putenhack, gnocchi-mit-putenhack-und-aubergine]
+- name: Gemüse-Quiche
+  rezepte: [gemuese-kichererbsen-quiche, gemuese-quiche-vom-blech-schnell-und-vegetarisch]
+- name: One-Pot-Pasta mit Fisch
+  rezepte: [one-pot-pasta-mit-lachs, one-pot-pasta-mit-thunfisch]
+- name: Blumenkohl-Curry
+  rezepte: [blumenkohl-curry-mit-kokosmilch, blumenkohl-curry-auflauf]

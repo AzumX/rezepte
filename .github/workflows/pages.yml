@@ -29,6 +29,7 @@ jobs:
           cp -r app/. _site/
           cp -r rezepte bilder _site/
           python scripts/build_index.py _site/rezepte.json
+          python scripts/build_seiten.py _site "https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

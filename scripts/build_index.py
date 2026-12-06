@@ -2,6 +2,7 @@
 import json
 import sys
 
+from naehrwerte import naehrwerte
 from rezeptlib import KATEGORIEN, LISTEN_FELDER, REZEPTE, ROOT, aufwand_aus_zeit, lese_rezept, parse_body
 
 
@@ -30,7 +31,21 @@ def main(ziel):
         r["datei"] = f"rezepte/{pfad.name}"
         r["bilder"] = [b.replace("../", "") for b in meta.get("bilder", [])]
         r.update(teile)
+        nw = naehrwerte(r)
+        if nw:
+            r["naehrwerte"] = nw
         rezepte.append(r)
+    varianten_datei = ROOT / "daten" / "varianten.yaml"
+    if varianten_datei.exists():
+        import yaml
+        ids = {r["id"]: r for r in rezepte}
+        for gruppe in yaml.safe_load(varianten_datei.read_text(encoding="utf-8")) or []:
+            mitglieder = [i for i in gruppe.get("rezepte", []) if i in ids]
+            for i in gruppe.get("rezepte", []):
+                if i not in ids:
+                    warnungen.append(f"varianten.yaml: unbekanntes Rezept {i}")
+            for i in mitglieder:
+                ids[i].setdefault("varianten", []).extend(x for x in mitglieder if x != i)
     ziel.write_text(json.dumps({"kategorien": KATEGORIEN, "rezepte": rezepte}, ensure_ascii=False),
                     encoding="utf-8")
     for w in warnungen:

@@ -1,0 +1,42 @@
+name: Rezept als geprüft markieren
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+jobs:
+  geprueft:
+    # Nur Issues vom Repo-Besitzer mit Titel "Geprüft: <rezept-id>" (Knopf in der App).
+    if: startsWith(github.event.issue.title, 'Geprüft:') && github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - name: Hinweis entfernen
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          GH_TOKEN: ${{ github.token }}
+          NR: ${{ github.event.issue.number }}
+        run: |
+          ID=$(printf '%s' "$TITLE" | sed 's/^Geprüft:[[:space:]]*//')
+          if python scripts/markiere_geprueft.py "$ID"; then
+            if ! git diff --quiet; then
+              git config user.name "rezept-bot"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git commit -am "Geprüft: $ID"
+              git push
+              gh workflow run pages.yml
+            fi
+            gh issue comment "$NR" --body "✅ „$ID“ ist als geprüft markiert. In ein paar Minuten ist der Hinweis auch in der App weg."
+            gh issue close "$NR"
+          else
+            gh issue comment "$NR" --body "❌ Rezept „$ID“ nicht gefunden."
+          fi

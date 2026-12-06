@@ -1,5 +1,5 @@
 // Minimaler Service Worker: macht die App installierbar und offline nutzbar (Netz zuerst, sonst Cache).
-const CACHE = "rezepte-v1";
+const CACHE = "rezepte-v2";
 self.addEventListener("install", (e) => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (e) => {

@@ -18,8 +18,9 @@ portionen: 1
 portionen_einheit: Kastenform
 zeit_gesamt: 60
 quelle_typ: handschriftlich (WhatsApp)
+privat: true
 bilder:
-- ../bilder/bananenbrot-mit-blaubeeren/1.jpg
+- ../bilder/privat.svg
 screenshots:
 - Screenshot_20220602_073341_com.whatsapp.jpg
 hinzugefuegt: '2026-12-05'
@@ -53,4 +54,4 @@ pruefen_grund: Handschrift abgeschrieben – Mengen bitte kurz gegenprüfen (v. 
 
 ## Original
 
-![](../bilder/bananenbrot-mit-blaubeeren/1.jpg)
+![](../bilder/privat.svg)

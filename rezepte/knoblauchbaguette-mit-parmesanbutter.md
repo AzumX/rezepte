@@ -21,8 +21,9 @@ portionen_einheit: Baguette
 zeit_gesamt: 20
 quelle: WhatsApp-Chat
 quelle_typ: WhatsApp
+privat: true
 bilder:
-- ../bilder/knoblauchbaguette-mit-parmesanbutter/1.jpg
+- ../bilder/privat.svg
 screenshots:
 - Screenshot_20260102_194113_com.whatsapp.jpg
 hinzugefuegt: '2026-12-06'
@@ -55,4 +56,4 @@ Wichtig: Parmesan wirklich am Stück kaufen und frisch reiben – mit Parmesan a
 
 ## Original
 
-![](../bilder/knoblauchbaguette-mit-parmesanbutter/1.jpg)
+![](../bilder/privat.svg)

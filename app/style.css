@@ -63,9 +63,10 @@ fieldset { border: 0; padding: 0; margin: 0 0 10px; }
 legend { font-weight: 700; margin-bottom: 6px; }
 .dialog-fuss { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--linie); padding-top: 12px; }
 .sortierung select { font: inherit; padding: 4px 8px; border-radius: 8px; background: var(--karte); color: var(--text); border: 1px solid var(--linie); }
-#bild-dialog { width: auto; max-width: 96vw; background: #000; }
-#bild-dialog img { display: block; max-width: 96vw; max-height: 92vh; }
-.bild-zu { position: absolute; right: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 999px; width: 36px; height: 36px; font-size: 1.1rem; }
+#bild-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; background: #111; border: 0; }
+#bild-dialog form { position: sticky; top: 0; height: 0; z-index: 2; }
+#bilder-strom img { display: block; width: 100%; max-width: 720px; margin: 0 auto 6px; }
+.bild-zu { position: absolute; right: 10px; top: 10px; background: rgba(0,0,0,.6); color: #fff; border: 0; border-radius: 999px; width: 36px; height: 36px; font-size: 1.1rem; }
 
 .rezept h1 { font-size: 1.6rem; line-height: 1.25; margin: 8px 0 10px; }
 .rezept h2 { font-size: 1.2rem; margin: 24px 0 8px; }
@@ -107,3 +108,22 @@ h2.klein { font-size: 1rem; color: var(--grau); }
 .neu label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 .neu input, .neu textarea { font: inherit; font-weight: 400; padding: 10px 12px; border: 1px solid var(--linie); border-radius: 10px; background: var(--karte); color: var(--text); }
 .erklaerung { color: var(--grau); font-size: .9rem; }
+
+/* Nährwerte, Varianten, Prüfen */
+.hinweis .knopfreihe { margin-top: 8px; align-items: center; }
+.naehrwerte table { width: 100%; border-collapse: collapse; margin: 4px 0 8px; }
+.naehrwerte caption { text-align: left; color: var(--grau); font-size: .9rem; padding-bottom: 4px; }
+.naehrwerte th, .naehrwerte td { padding: 6px 0; border-bottom: 1px solid var(--linie); text-align: left; font-weight: normal; }
+.naehrwerte td { text-align: right; font-variant-numeric: tabular-nums; }
+.naehrwerte tr.gross th, .naehrwerte tr.gross td { font-weight: 700; }
+.naehrwerte tr.eingerueckt th { padding-left: 16px; color: var(--grau); }
+.umschalter { display: inline-flex; border: 1px solid var(--linie); border-radius: 999px; overflow: hidden; }
+.umschalter button { font: inherit; font-size: .85rem; border: 0; background: var(--karte); color: var(--text); padding: 6px 10px; cursor: pointer; }
+.umschalter button.an { background: var(--akzent); color: #fff; }
+.klein-hinweis { font-size: .85rem; color: var(--grau); }
+details.klein-hinweis { margin-top: 10px; }
+details.klein-hinweis summary { cursor: pointer; color: var(--akzent); }
+details.klein-hinweis a { word-break: break-all; }
+.varianten .karten { margin-top: 4px; }
+.rezept-fuss .knopf-link { padding: 0; }
+.knopf-link { font: inherit; background: none; border: 0; color: var(--akzent); cursor: pointer; padding: 4px 0; text-decoration: underline; }
