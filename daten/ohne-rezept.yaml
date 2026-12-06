@@ -27,3 +27,5 @@
   screenshots: [Screenshot_2026-07-07-16-45-44-855_com.android.chrome.jpg, Screenshot_2026-07-07-16-46-00-388_com.android.chrome.jpg, Screenshot_2026-07-07-16-46-26-275_com.android.chrome.jpg, Screenshot_2026-07-07-16-46-31-837_com.android.chrome.jpg]
 - grund: "Kein Rezept: Liedtext (Google-Suche)"
   screenshots: [Screenshot_2026-07-07-20-26-19-323_com.google.android.googlequicksearchbox.jpg]
+- grund: "private Nachricht"
+  screenshots: [Screenshot_2026-08-18-23-39-01-128_org.thoughtcrime.securesms.jpg]
