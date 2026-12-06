@@ -24,8 +24,6 @@ bilder:
 screenshots:
 - Screenshot_20230906_143623_com.instagram.android.jpg
 hinzugefuegt: '2026-12-05'
-pruefen: true
-pruefen_grund: Portionszahl nicht angegeben (2 geschätzt)
 ---
 
 # 15-Minuten-Burrata-Pasta
