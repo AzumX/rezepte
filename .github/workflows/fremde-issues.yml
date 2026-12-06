@@ -1,0 +1,22 @@
+name: Fremde Rezept-Anfragen ablehnen
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  ablehnen:
+    # Rezept-/Geprüft-Anfragen von Personen ohne Schreibrecht werden sofort geschlossen (nichts wird übernommen).
+    if: (startsWith(github.event.issue.title, 'Rezept:') || startsWith(github.event.issue.title, 'Geprüft:')) && !contains(fromJSON('["OWNER","COLLABORATOR","MEMBER"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NR: ${{ github.event.issue.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh issue comment "$NR" -R "$REPO" --body "Diese Rezeptsammlung ist privat – nur eingeladene Personen können Rezepte hinzufügen."
+          gh issue close "$NR" -R "$REPO" --reason "not planned"

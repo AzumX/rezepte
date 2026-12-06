@@ -11,8 +11,8 @@ permissions:
 
 jobs:
   geprueft:
-    # Nur Issues vom Repo-Besitzer mit Titel "Geprüft: <rezept-id>" (Knopf in der App).
-    if: startsWith(github.event.issue.title, 'Geprüft:') && github.event.issue.user.login == github.repository_owner
+    # Nur Issues vom Besitzer oder von eingeladenen Mitarbeitenden (Collaborators) mit Titel "Geprüft: <rezept-id>" (Knopf in der App).
+    if: startsWith(github.event.issue.title, 'Geprüft:') && contains(fromJSON('["OWNER","COLLABORATOR","MEMBER"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -11,8 +11,8 @@ permissions:
 
 jobs:
   import:
-    # Nur Issues vom Repo-Besitzer, die mit "Rezept:" beginnen (Formular "Neues Rezept per Link").
-    if: startsWith(github.event.issue.title, 'Rezept:') && github.event.issue.user.login == github.repository_owner
+    # Nur Issues vom Besitzer oder von eingeladenen Mitarbeitenden (Collaborators), die mit "Rezept:" beginnen (Formular "Neues Rezept per Link").
+    if: startsWith(github.event.issue.title, 'Rezept:') && contains(fromJSON('["OWNER","COLLABORATOR","MEMBER"]'), github.event.issue.author_association)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
