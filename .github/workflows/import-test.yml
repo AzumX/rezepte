@@ -36,6 +36,8 @@ jobs:
             echo "::endgroup::"
             { echo "### $URL"; echo "Exit-Code $CODE"; echo '```'; [ -f "$DATEI" ] && cat "$DATEI"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             [ "$CODE" = "0" ] || FEHLER=1
+            # Ein vollständiger Import hat Zutaten („- …“) und nummerierte Schritte („1. …“).
+            grep -q '^- ' "$DATEI" && grep -q '^1\. ' "$DATEI" || { echo "Zutaten oder Schritte fehlen"; FEHLER=1; }
           done
           exit $FEHLER
       - name: Seitenstruktur (Diagnose)
