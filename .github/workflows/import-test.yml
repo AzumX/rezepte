@@ -56,7 +56,7 @@ jobs:
           t = r.text
           print("Status", r.status_code, "Länge", len(t), "URL", r.url)
           print("Klasse Caption:", 'class="Caption"' in t, "| EmbeddedMediaImage:", "EmbeddedMediaImage" in t)
-          for k in ("DCmdaw8CM78", "\\"username\\"", '"username"', '\\"text\\"', '"text":', "og:description", "shortcode"):
+          for k in ("DCmdaw8CM78", "username", "og:description", "shortcode", "accessibility_caption"):
               for m in list(re.finditer(re.escape(k), t))[:3]:
                   print("---", k, m.start(), t[max(0, m.start() - 150):m.start() + 400].replace("\n", " "))
           PY
