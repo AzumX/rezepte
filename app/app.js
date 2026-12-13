@@ -457,8 +457,8 @@ function zeigeNeu(params) {
       <p class="erklaerung">Auf GitHub öffnet sich ein vorausgefülltes Formular. Tippe dort auf <b>Create</b>.
       Ein paar Minuten später ist das Rezept automatisch in der App.
       Funktioniert am besten mit Rezept-Webseiten (Chefkoch, Lecker, Kitchen Stories, Blogs …).
-      Bei Instagram wird die Beschreibung des Beitrags automatisch gelesen. Klappt das nicht, kopiere die
-      Beschreibung (Zutaten und Zubereitung) ins Feld oben – daraus wird dann das Rezept.</p>
+      <b>Instagram:</b> Mach Screenshots von der Beschreibung (auf „mehr“ tippen) und häng sie auf GitHub im Feld
+      „Screenshots“ an – der Text wird automatisch erkannt. Oder kopier die Beschreibung ins Feld oben.</p>
     </section>`;
   $("#neu-form").onsubmit = (ev) => {
     ev.preventDefault();

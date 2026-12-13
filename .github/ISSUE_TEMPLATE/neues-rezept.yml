@@ -14,3 +14,8 @@ body:
     attributes:
       label: Notiz oder Rezepttext (optional)
       description: Wird unter „Notizen“ gespeichert. Steht hier ein Rezepttext mit Zutaten (z. B. die kopierte Instagram-Beschreibung) und findet der Import selbst nichts, wird das Rezept daraus gelesen.
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots (optional)
+      description: "Für Instagram & Co.: Screenshots der Beschreibung mit Zutaten und Zubereitung hier hineinziehen bzw. über „Paste, drop, or click to add files“ anhängen. Der Text wird automatisch erkannt, die Bilder kommen mit ins Rezept."

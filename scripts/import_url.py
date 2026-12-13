@@ -13,8 +13,10 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
+import os
 import re
 import sys
+from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -332,7 +334,21 @@ def lade_seite(url):
     return recipe, og, seitentitel
 
 
-def importiere(url, notiz=""):
+def haenge_screenshots_an(pfad, meta, screenshots):
+    """Angehängte Screenshots (z. B. der Instagram-Beschreibung) als Bilder zum Rezept legen."""
+    if not screenshots:
+        return
+    ziel = BILDER / pfad.stem
+    ziel.mkdir(parents=True, exist_ok=True)
+    meta.setdefault("bilder", [])
+    for i, quelle in enumerate(screenshots, 1):
+        name = f"screenshot-{i}{Path(quelle).suffix or '.jpg'}"
+        (ziel / name).write_bytes(Path(quelle).read_bytes())
+        meta["bilder"].append(f"../bilder/{pfad.stem}/{name}")
+
+
+def importiere(url, notiz="", screenshot_text="", screenshots=()):
+    """screenshot_text: per Texterkennung gelesener Text angehängter Screenshots (scripts/ocr_bilder.py)."""
     url = saubere_url(url)
     typ = quelle_typ(url)
     account = bild = None
@@ -353,6 +369,11 @@ def importiere(url, notiz=""):
         if recipe:
             og.setdefault("og:title", recipe["name"])
             notiz = ""
+    if not recipe and screenshot_text.strip():
+        # Plan C: Text aus angehängten Screenshots (Instagram lässt die Beschreibung am Handy nicht kopieren).
+        recipe = recipe_aus_beitrag(screenshot_text, account, bild)
+        if recipe:
+            recipe["_aus_screenshots"] = True
 
     heute = dt.date.today().isoformat()
     if not recipe:
@@ -371,6 +392,10 @@ def importiere(url, notiz=""):
         while pfad.exists() and pfad != platzhalter:  # nie ein echtes Rezept überschreiben
             pfad = REZEPTE / f"{slugify(meta['title'])}-{n}.md"
             n += 1
+        if screenshot_text.strip():
+            meta["pruefen_grund"] = "Aus den Screenshots ließ sich keine Zutatenliste lesen – erkannter Text steht unter Notizen."
+            beschr = (beschr + "\n\nErkannter Text:\n" + screenshot_text.strip()).strip()
+        haenge_screenshots_an(pfad, meta, screenshots)
         schreibe_rezept(pfad, meta, [], [], (beschr + "\n\n" + notiz).strip())
         return pfad, False
 
@@ -398,6 +423,9 @@ def importiere(url, notiz=""):
     if recipe.get("_heuristik"):
         meta["pruefen_grund"] = ("Ohne Rezept-Markup aus dem Seitentext gelesen – Zutaten, Schritte, "
                                  "Portionen und Kategorien bitte prüfen.")
+        if recipe.get("_aus_screenshots"):
+            meta["pruefen_grund"] = ("Per Texterkennung aus Screenshots gelesen – bitte mit den Bildern vergleichen "
+                                     "(Mengen, Tippfehler, Portionen).")
         if not schritte:
             meta["pruefen_grund"] += " Zubereitung fehlt."
 
@@ -424,6 +452,7 @@ def importiere(url, notiz=""):
         except requests.RequestException:
             pass
 
+    haenge_screenshots_an(pfad, meta, screenshots)
     schreibe_rezept(pfad, meta, zutaten, schritte, notiz)
     return pfad, True
 
@@ -431,6 +460,13 @@ def importiere(url, notiz=""):
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    pfad, ok = importiere(sys.argv[1].strip(), " ".join(sys.argv[2:]))
+    # Optional: Ordner mit Screenshots (bild-1.jpg …) und deren erkanntem Text (text.txt) aus ocr_bilder.py
+    ordner = Path(os.environ["SCREENSHOT_ORDNER"]) if os.environ.get("SCREENSHOT_ORDNER") else None
+    shots, ocr_text = [], ""
+    if ordner and ordner.is_dir():
+        shots = sorted(ordner.glob("bild-*.jpg"), key=lambda f: int(re.sub(r"\D", "", f.stem) or 0))
+        if (ordner / "text.txt").exists():
+            ocr_text = (ordner / "text.txt").read_text(encoding="utf-8")
+    pfad, ok = importiere(sys.argv[1].strip(), " ".join(sys.argv[2:]), ocr_text, shots)
     print(pfad)
     sys.exit(0 if ok else 2)

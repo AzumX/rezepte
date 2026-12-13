@@ -7,6 +7,8 @@ on:
     paths:
       - scripts/import_url.py
       - scripts/beitragstext.py
+      - scripts/ocr_bilder.py
+      - scripts/testdaten/**
       - .github/workflows/import-test.yml
 
 permissions:
@@ -20,7 +22,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pyyaml requests beautifulsoup4
+      - run: pip install pyyaml requests beautifulsoup4 pillow
+      - name: Instagram-Link mit Screenshot der Beschreibung (Texterkennung)
+        run: |
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-deu > /dev/null
+          mkdir -p "$RUNNER_TEMP/shots"
+          cp scripts/testdaten/instagram-beschreibung.png "$RUNNER_TEMP/shots/bild-1.jpg"
+          python -c "import sys; sys.path.insert(0, 'scripts'); import ocr_bilder as o; from PIL import Image; open(sys.argv[1] + '/text.txt', 'w').write(o.ocr(Image.open('scripts/testdaten/instagram-beschreibung.png')))" "$RUNNER_TEMP/shots"
+          echo "--- erkannter Text"; cat "$RUNNER_TEMP/shots/text.txt"
+          DATEI=$(SCREENSHOT_ORDNER="$RUNNER_TEMP/shots" python scripts/import_url.py "https://www.instagram.com/reel/TEST123/?igsh=abc")
+          echo "--- $DATEI"; cat "$DATEI"
+          grep -q '^- 250 g Pasta' "$DATEI" && grep -q '^3\. ' "$DATEI" && grep -q 'screenshot-1' "$DATEI"
       - name: Test-Links importieren
         run: |
           FEHLER=0

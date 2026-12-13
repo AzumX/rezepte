@@ -54,8 +54,15 @@ def instagram_beitrag(url: str, ua: str) -> tuple[str | None, str, str | None] |
     return account, beschreibung, (img.get("src") if img else None)
 
 
+# Zeilen aus der Instagram-Oberfläche, die auf Screenshots mitgelesen werden
+UI_ZEILE = re.compile(r"(gefällt|likes?\b|kommentar|antworten|folgen\b|follow|original-audio|original audio|"
+                      r"übersetzung|mehr ansehen|\bmehr\b$|gesponsert|vor \d+ (tag|woche|std|min))", re.I)
+
+
 def _sauber(z: str) -> str:
     z = re.sub(r"^\s*(\d{1,2})\ufe0f?\u20e3\s*", r"\1. ", z)  # 1️⃣ → „1. “
+    # Aufzählungspunkte, die die Texterkennung als «, ©, e, o … liest
+    z = re.sub(r"^\s*(?:[«»©®°~=+]|[eoa](?=\s+\d))\s*", "", z)
     return re.sub(r"\s{2,}", " ", EMOJI.sub("", AUFZAEHLUNG.sub("", z))).strip()
 
 
@@ -64,11 +71,15 @@ def rezept_aus_text(text: str) -> tuple[list[str], list[str]]:
     zutaten: list[str] = []
     schritte: list[str] = []
     modus = None
+    nummeriert = False
     for roh in text.splitlines():
         roh = roh.strip()
         z = _sauber(roh)
         if not z or re.fullmatch(r"(#[\w-]+\s*)+|[.\s]+", z):
             continue
+        buchstaben = re.search(r"[A-Za-zÄÖÜäöüß]{3}", z) or (MENGE.match(z) and re.search(r"[A-Za-zÄÖÜäöüß]{2}", z))
+        if not buchstaben or (UI_ZEILE.search(z) and len(z) < 40):
+            continue  # Statusleiste, Likes, „Original-Audio“ … von Screenshots
         kopf = z.rstrip(":").strip()
         kurz = len(kopf) <= 60
         if kurz and ZUTATEN_KOPF.search(kopf) and not MENGE.match(kopf):
@@ -89,7 +100,13 @@ def rezept_aus_text(text: str) -> tuple[list[str], list[str]]:
                 modus = None  # langer Fließtext: Zutatenliste ist vorbei
         elif modus == "s" or SCHRITT_NR.match(z):
             modus = "s"
-            schritte.append(SCHRITT_NR.sub("", z))
+            if SCHRITT_NR.match(z):
+                nummeriert = True
+                schritte.append(SCHRITT_NR.sub("", z))
+            elif nummeriert and schritte:
+                schritte[-1] += " " + z  # umbrochene Zeile gehört zum vorigen Schritt
+            else:
+                schritte.append(z)
         elif MENGE.match(z) and len(z) <= 80:
             zutaten.append(z)  # Zutatenliste ohne Überschrift
         elif zutaten and len(z.split()) >= 4:
@@ -108,7 +125,9 @@ def titel_aus_text(text: str, account: str | None = None) -> str:
     """Erste sinnvolle Zeile der Beschreibung, gekürzt."""
     for roh in text.splitlines():
         z = _sauber(roh).strip(" :!-–")
-        if len(z) < 4 or z.startswith("#") or ZUTATEN_KOPF.search(z) and len(z) < 30:
+        if (len(z) < 4 or z.startswith("#") or ZUTATEN_KOPF.search(z) and len(z) < 30
+                or not re.search(r"[A-Za-zÄÖÜäöüß]{4}", z) or UI_ZEILE.search(z) or MENGE.match(z)
+                or re.fullmatch(r"[\w.]+", z) and "." in z):  # Kontoname wie koch.mit.lisa
             continue
         z = HASHTAGS.sub("", z).strip()
         z = re.split(r"(?<=[.!?])\s", z)[0].strip(" .!?")
