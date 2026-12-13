@@ -95,8 +95,9 @@ ZUTATEN_RE = re.compile(r"\b(zutaten|ingredients|das brauchst du|das braucht ihr
 SCHRITTE_RE = re.compile(r"\b(zubereitung|so geht'?s|so wird'?s gemacht|so wird.{0,30}gemacht|so gelingt|so backt|so backen|"
                          r"so macht|so kocht|so funktioniert|bereitet|zubereiten|anleitung|instructions|directions|schritt für schritt|und so geht)", re.I)
 UEBERSCHRIFTEN = ["h1", "h2", "h3", "h4", "h5", "h6"]
-LAERM = re.compile(r"(anzeige|newsletter|werbung|cookie|teilen|merken|pinterest|instagram|facebook|"
-                   r"weiterlesen|mehr zum thema|auch lecker|das könnte|bildquelle|©)", re.I)
+# Nur ganze Wörter: „teilen“ steckt z. B. auch in „verteilen“ oder „in 3 Portionen teilen“.
+LAERM = re.compile(r"\b(anzeige|newsletter|werbung|cookies?|weiterlesen|mehr zum thema|auch lecker|"
+                   r"das könnte (dich|euch|sie) auch|bildquelle|jetzt (teilen|merken|pinnen))\b|©", re.I)
 
 
 ZAHLWOERTER = {"ein": "1", "eine": "1", "einen": "1", "zwei": "2", "drei": "3", "vier": "4", "fünf": "5",
