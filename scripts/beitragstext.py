@@ -1,9 +1,9 @@
 """Rezepte aus Social-Media-Beiträgen: Instagram-Beschreibung holen und Zutaten/Schritte aus Fließtext lesen.
 
 Instagram zeigt Servern ohne Login nur eine Anmeldeseite (Titel „Instagram“, kein Text).
-Öffentlich lesbar ist die offizielle Einbett-Ansicht /p/<code>/embed/captioned/, die Instagram
-für das Einbetten von Beiträgen auf fremden Webseiten anbietet. Klappt auch das nicht, kann die
-Beschreibung ins Notiz-Feld des Formulars kopiert werden; rezept_aus_text() liest sie dann.
+Versucht wird die offizielle Einbett-Ansicht /p/<code>/embed/captioned/. Von GitHub-Servern aus
+liefert Instagram dort aktuell (Dez. 2026) aber nur eine Fehlerseite – der verlässliche Weg ist,
+die Beschreibung ins Notiz-Feld des Formulars zu kopieren; rezept_aus_text() liest sie dann.
 """
 from __future__ import annotations
 
