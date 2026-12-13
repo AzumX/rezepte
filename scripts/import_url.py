@@ -13,13 +13,16 @@ from __future__ import annotations
 import datetime as dt
 import html
 import json
+import os
 import re
 import sys
+from pathlib import Path
 from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
 
+from beitragstext import IG_RE, hashtags, instagram_beitrag, portionen_aus_text, rezept_aus_text, titel_aus_text
 from rezeptlib import BILDER, REZEPTE, aufwand_aus_zeit, lese_rezept, parse_body, schreibe_rezept, slugify
 
 UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36"
@@ -285,12 +288,29 @@ def leerer_platzhalter(url):
     """Ein früher angelegter Platzhalter (gleiche Quelle, noch ohne Zutaten) wird beim erneuten Import ersetzt."""
     for f in REZEPTE.glob("*.md"):
         meta, body = lese_rezept(f)
-        if meta.get("quelle") == url and not parse_body(body)["zutaten"]:
+        if saubere_url(str(meta.get("quelle") or "")) == url and not parse_body(body)["zutaten"]:
             return f
     return None
 
 
-def importiere(url, notiz=""):
+def saubere_url(url):
+    """Bei Instagram Tracking-Parameter (?igsh=, ?dmpr=, ?utm_…) entfernen."""
+    return url.split("?")[0] if IG_RE.search(url) else url
+
+
+def recipe_aus_beitrag(beschreibung, account=None, bild=None):
+    """Rezept-Dict aus Fließtext (Instagram-Beschreibung oder ins Formular kopierter Text) oder None."""
+    zutaten, schritte = rezept_aus_text(beschreibung)
+    if len([z for z in zutaten if not z.startswith("# ")]) < 2:
+        return None
+    return {"name": titel_aus_text(beschreibung, account), "recipeIngredient": zutaten,
+            "recipeInstructions": schritte, "image": bild, "keywords": ", ".join(hashtags(beschreibung)),
+            "recipeYield": portionen_aus_text(beschreibung),
+            "_heuristik": True}
+
+
+def lade_seite(url):
+    """Rezept aus der Webseite: JSON-LD → Microdata → HTML-Heuristik. → (recipe | None, og-Tags, Seitentitel)."""
     resp = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=30)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.content, "html.parser")
@@ -305,23 +325,77 @@ def importiere(url, notiz=""):
     if not recipe:
         recipe = microdata_recipe(soup)
     og = {m.get("property"): m.get("content") for m in soup.find_all("meta") if m.get("property")}
+    seitentitel = soup.title.string if soup.title else None
     if not recipe:
         recipe = html_heuristik(soup)
         if recipe:
             recipe.setdefault("image", urljoin(url, og.get("og:image") or "") if og.get("og:image") else None)
             recipe["description"] = og.get("og:description")
+    return recipe, og, seitentitel
+
+
+def haenge_screenshots_an(pfad, meta, screenshots):
+    """Angehängte Screenshots (z. B. der Instagram-Beschreibung) als Bilder zum Rezept legen."""
+    if not screenshots:
+        return
+    ziel = BILDER / pfad.stem
+    ziel.mkdir(parents=True, exist_ok=True)
+    meta.setdefault("bilder", [])
+    for i, quelle in enumerate(screenshots, 1):
+        name = f"screenshot-{i}{Path(quelle).suffix or '.jpg'}"
+        (ziel / name).write_bytes(Path(quelle).read_bytes())
+        meta["bilder"].append(f"../bilder/{pfad.stem}/{name}")
+
+
+def importiere(url, notiz="", screenshot_text="", screenshots=()):
+    """screenshot_text: per Texterkennung gelesener Text angehängter Screenshots (scripts/ocr_bilder.py)."""
+    url = saubere_url(url)
+    typ = quelle_typ(url)
+    account = bild = None
+    if IG_RE.search(url):
+        # Die normale Instagram-Seite ist für Server nur eine Login-Seite – gleich die Einbett-Ansicht nehmen.
+        og, seitentitel, recipe = {}, None, None
+        beitrag = instagram_beitrag(url, UA)
+        if beitrag:
+            account, beschreibung, bild = beitrag
+            typ = f"Instagram @{account}" if account else "instagram"
+            recipe = recipe_aus_beitrag(beschreibung, account, bild)
+            og = {"og:title": titel_aus_text(beschreibung, account), "og:description": beschreibung}
+    else:
+        recipe, og, seitentitel = lade_seite(url)
+    if not recipe and notiz.strip():
+        # Plan B: Rezepttext, den man selbst ins Notiz-Feld kopiert hat (z. B. die Instagram-Beschreibung).
+        recipe = recipe_aus_beitrag(notiz, account, bild)
+        if recipe:
+            og.setdefault("og:title", recipe["name"])
+            notiz = ""
+    if not recipe and screenshot_text.strip():
+        # Plan C: Text aus angehängten Screenshots (Instagram lässt die Beschreibung am Handy nicht kopieren).
+        recipe = recipe_aus_beitrag(screenshot_text, account, bild)
+        if recipe:
+            recipe["_aus_screenshots"] = True
 
     heute = dt.date.today().isoformat()
     if not recipe:
-        titel = og.get("og:title") or (soup.title.string if soup.title else None) or "Neues Rezept"
-        meta = {"title": text(titel), "quelle": url, "quelle_typ": quelle_typ(url), "hinzugefuegt": heute,
-                "pruefen": True, "pruefen_grund": "Kein strukturiertes Rezept auf der Seite gefunden – bitte ergänzen."}
+        titel = og.get("og:title") or seitentitel or "Neues Rezept"
+        if IG_RE.search(url) and (not og.get("og:title") or text(titel).lower() == "instagram"):
+            titel = f"Instagram-Beitrag von @{account}" if account else "Instagram-Rezept"
+        grund = ("Instagram-Beschreibung nicht lesbar – Rezepttext beim Import ins Notiz-Feld kopieren "
+                 "oder hier ergänzen." if IG_RE.search(url) and not og.get("og:description")
+                 else "Kein strukturiertes Rezept auf der Seite gefunden – bitte ergänzen.")
+        meta = {"title": text(titel), "quelle": url, "quelle_typ": typ, "hinzugefuegt": heute,
+                "pruefen": True, "pruefen_grund": grund}
         beschr = og.get("og:description", "")
-        pfad = leerer_platzhalter(url) or REZEPTE / f"{slugify(meta['title'])}.md"
+        platzhalter = leerer_platzhalter(url)
+        pfad = platzhalter or REZEPTE / f"{slugify(meta['title'])}.md"
         n = 2
-        while pfad.exists() and pfad != leerer_platzhalter(url):  # nie ein echtes Rezept überschreiben
+        while pfad.exists() and pfad != platzhalter:  # nie ein echtes Rezept überschreiben
             pfad = REZEPTE / f"{slugify(meta['title'])}-{n}.md"
             n += 1
+        if screenshot_text.strip():
+            meta["pruefen_grund"] = "Aus den Screenshots ließ sich keine Zutatenliste lesen – erkannter Text steht unter Notizen."
+            beschr = (beschr + "\n\nErkannter Text:\n" + screenshot_text.strip()).strip()
+        haenge_screenshots_an(pfad, meta, screenshots)
         schreibe_rezept(pfad, meta, [], [], (beschr + "\n\n" + notiz).strip())
         return pfad, False
 
@@ -342,13 +416,16 @@ def importiere(url, notiz=""):
     meta["zeit_vorbereitung"] = iso_minuten(recipe.get("prepTime"))
     meta["zeit_gesamt"] = gesamt
     meta["quelle"] = url
-    meta["quelle_typ"] = quelle_typ(url)
+    meta["quelle_typ"] = typ
     meta["hinzugefuegt"] = heute
     meta["pruefen"] = True
     meta["pruefen_grund"] = "Automatisch importiert – Kategorien bitte kurz prüfen."
     if recipe.get("_heuristik"):
         meta["pruefen_grund"] = ("Ohne Rezept-Markup aus dem Seitentext gelesen – Zutaten, Schritte, "
                                  "Portionen und Kategorien bitte prüfen.")
+        if recipe.get("_aus_screenshots"):
+            meta["pruefen_grund"] = ("Per Texterkennung aus Screenshots gelesen – bitte mit den Bildern vergleichen "
+                                     "(Mengen, Tippfehler, Portionen).")
         if not schritte:
             meta["pruefen_grund"] += " Zubereitung fehlt."
 
@@ -375,6 +452,7 @@ def importiere(url, notiz=""):
         except requests.RequestException:
             pass
 
+    haenge_screenshots_an(pfad, meta, screenshots)
     schreibe_rezept(pfad, meta, zutaten, schritte, notiz)
     return pfad, True
 
@@ -382,6 +460,13 @@ def importiere(url, notiz=""):
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    pfad, ok = importiere(sys.argv[1].strip(), " ".join(sys.argv[2:]))
+    # Optional: Ordner mit Screenshots (bild-1.jpg …) und deren erkanntem Text (text.txt) aus ocr_bilder.py
+    ordner = Path(os.environ["SCREENSHOT_ORDNER"]) if os.environ.get("SCREENSHOT_ORDNER") else None
+    shots, ocr_text = [], ""
+    if ordner and ordner.is_dir():
+        shots = sorted(ordner.glob("bild-*.jpg"), key=lambda f: int(re.sub(r"\D", "", f.stem) or 0))
+        if (ordner / "text.txt").exists():
+            ocr_text = (ordner / "text.txt").read_text(encoding="utf-8")
+    pfad, ok = importiere(sys.argv[1].strip(), " ".join(sys.argv[2:]), ocr_text, shots)
     print(pfad)
     sys.exit(0 if ok else 2)

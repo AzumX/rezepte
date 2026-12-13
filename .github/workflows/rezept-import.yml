@@ -19,7 +19,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pyyaml requests beautifulsoup4
+      - run: pip install pyyaml requests beautifulsoup4 pillow
+      - name: Angehängte Screenshots lesen (Texterkennung)
+        if: contains(github.event.issue.body, 'user-attachments') || contains(github.event.issue.body, 'githubusercontent.com')
+        env:
+          BODY: ${{ github.event.issue.body }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-deu > /dev/null
+          python scripts/ocr_bilder.py "$RUNNER_TEMP/screenshots"
+          echo "SCREENSHOT_ORDNER=$RUNNER_TEMP/screenshots" >> "$GITHUB_ENV"
       - name: Link aus dem Issue lesen und importieren
         id: imp
         env:
@@ -27,7 +36,7 @@ jobs:
           TITLE: ${{ github.event.issue.title }}
         run: |
           URL=$(printf '%s\n%s' "$BODY" "$TITLE" | grep -oE 'https?://[^ )>"]+' | head -n1)
-          NOTIZ=$(printf '%s' "$BODY" | awk '/^### Notiz/{f=1;next} /^### /{f=0} f' | grep -v '_No response_' | sed '/^\s*$/d')
+          NOTIZ=$(printf '%s' "$BODY" | awk '/^### Notiz/{f=1;next} /^### /{f=0} f' | grep -v '_No response_' | grep -vE 'user-attachments|githubusercontent\.com' | sed '/^\s*$/d')
           if [ -z "$URL" ]; then echo "fehler=Kein Link gefunden." >> "$GITHUB_OUTPUT"; exit 0; fi
           set +e
           DATEI=$(python scripts/import_url.py "$URL" "$NOTIZ")

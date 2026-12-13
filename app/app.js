@@ -450,14 +450,15 @@ function zeigeNeu(params) {
       <form id="neu-form">
         <label>Link zum Rezept
           <input name="url" type="url" required placeholder="https://www.chefkoch.de/…" value="${esc(geteilt)}"></label>
-        <label>Notiz (optional)
-          <textarea name="notiz" rows="3" placeholder="z. B. „mit weniger Zucker probieren“"></textarea></label>
+        <label>Notiz oder Rezepttext (optional)
+          <textarea name="notiz" rows="4" placeholder="z. B. „mit weniger Zucker probieren“ – oder bei Instagram die Beschreibung mit Zutaten hineinkopieren"></textarea></label>
         <button class="knopf">Weiter zu GitHub →</button>
       </form>
       <p class="erklaerung">Auf GitHub öffnet sich ein vorausgefülltes Formular. Tippe dort auf <b>Create</b>.
       Ein paar Minuten später ist das Rezept automatisch in der App.
       Funktioniert am besten mit Rezept-Webseiten (Chefkoch, Lecker, Kitchen Stories, Blogs …).
-      Bei Instagram/TikTok wird ein Platzhalter angelegt, den du ergänzt – oder du lädst im Formular Screenshots hoch.</p>
+      <b>Instagram:</b> Mach Screenshots von der Beschreibung (auf „mehr“ tippen) und häng sie auf GitHub im Feld
+      „Screenshots“ an – der Text wird automatisch erkannt. Oder kopier die Beschreibung ins Feld oben.</p>
     </section>`;
   $("#neu-form").onsubmit = (ev) => {
     ev.preventDefault();
