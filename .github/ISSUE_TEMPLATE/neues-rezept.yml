@@ -12,5 +12,5 @@ body:
   - type: textarea
     id: notiz
     attributes:
-      label: Notiz (optional)
-      description: Wird unter „Notizen“ im Rezept gespeichert.
+      label: Notiz oder Rezepttext (optional)
+      description: Wird unter „Notizen“ gespeichert. Steht hier ein Rezepttext mit Zutaten (z. B. die kopierte Instagram-Beschreibung) und findet der Import selbst nichts, wird das Rezept daraus gelesen.

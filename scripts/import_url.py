@@ -20,6 +20,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 from bs4 import BeautifulSoup
 
+from beitragstext import IG_RE, hashtags, instagram_beitrag, portionen_aus_text, rezept_aus_text, titel_aus_text
 from rezeptlib import BILDER, REZEPTE, aufwand_aus_zeit, lese_rezept, parse_body, schreibe_rezept, slugify
 
 UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36"
@@ -285,12 +286,29 @@ def leerer_platzhalter(url):
     """Ein früher angelegter Platzhalter (gleiche Quelle, noch ohne Zutaten) wird beim erneuten Import ersetzt."""
     for f in REZEPTE.glob("*.md"):
         meta, body = lese_rezept(f)
-        if meta.get("quelle") == url and not parse_body(body)["zutaten"]:
+        if saubere_url(str(meta.get("quelle") or "")) == url and not parse_body(body)["zutaten"]:
             return f
     return None
 
 
-def importiere(url, notiz=""):
+def saubere_url(url):
+    """Bei Instagram Tracking-Parameter (?igsh=, ?dmpr=, ?utm_…) entfernen."""
+    return url.split("?")[0] if IG_RE.search(url) else url
+
+
+def recipe_aus_beitrag(beschreibung, account=None, bild=None):
+    """Rezept-Dict aus Fließtext (Instagram-Beschreibung oder ins Formular kopierter Text) oder None."""
+    zutaten, schritte = rezept_aus_text(beschreibung)
+    if len([z for z in zutaten if not z.startswith("# ")]) < 2:
+        return None
+    return {"name": titel_aus_text(beschreibung, account), "recipeIngredient": zutaten,
+            "recipeInstructions": schritte, "image": bild, "keywords": ", ".join(hashtags(beschreibung)),
+            "recipeYield": portionen_aus_text(beschreibung),
+            "_heuristik": True}
+
+
+def lade_seite(url):
+    """Rezept aus der Webseite: JSON-LD → Microdata → HTML-Heuristik. → (recipe | None, og-Tags, Seitentitel)."""
     resp = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=30)
     resp.raise_for_status()
     soup = BeautifulSoup(resp.content, "html.parser")
@@ -305,21 +323,52 @@ def importiere(url, notiz=""):
     if not recipe:
         recipe = microdata_recipe(soup)
     og = {m.get("property"): m.get("content") for m in soup.find_all("meta") if m.get("property")}
+    seitentitel = soup.title.string if soup.title else None
     if not recipe:
         recipe = html_heuristik(soup)
         if recipe:
             recipe.setdefault("image", urljoin(url, og.get("og:image") or "") if og.get("og:image") else None)
             recipe["description"] = og.get("og:description")
+    return recipe, og, seitentitel
+
+
+def importiere(url, notiz=""):
+    url = saubere_url(url)
+    typ = quelle_typ(url)
+    account = bild = None
+    if IG_RE.search(url):
+        # Die normale Instagram-Seite ist für Server nur eine Login-Seite – gleich die Einbett-Ansicht nehmen.
+        og, seitentitel, recipe = {}, None, None
+        beitrag = instagram_beitrag(url, UA)
+        if beitrag:
+            account, beschreibung, bild = beitrag
+            typ = f"Instagram @{account}" if account else "instagram"
+            recipe = recipe_aus_beitrag(beschreibung, account, bild)
+            og = {"og:title": titel_aus_text(beschreibung, account), "og:description": beschreibung}
+    else:
+        recipe, og, seitentitel = lade_seite(url)
+    if not recipe and notiz.strip():
+        # Plan B: Rezepttext, den man selbst ins Notiz-Feld kopiert hat (z. B. die Instagram-Beschreibung).
+        recipe = recipe_aus_beitrag(notiz, account, bild)
+        if recipe:
+            og.setdefault("og:title", recipe["name"])
+            notiz = ""
 
     heute = dt.date.today().isoformat()
     if not recipe:
-        titel = og.get("og:title") or (soup.title.string if soup.title else None) or "Neues Rezept"
-        meta = {"title": text(titel), "quelle": url, "quelle_typ": quelle_typ(url), "hinzugefuegt": heute,
-                "pruefen": True, "pruefen_grund": "Kein strukturiertes Rezept auf der Seite gefunden – bitte ergänzen."}
+        titel = og.get("og:title") or seitentitel or "Neues Rezept"
+        if IG_RE.search(url) and (not og.get("og:title") or text(titel).lower() == "instagram"):
+            titel = f"Instagram-Beitrag von @{account}" if account else "Instagram-Rezept"
+        grund = ("Instagram-Beschreibung nicht lesbar – Rezepttext beim Import ins Notiz-Feld kopieren "
+                 "oder hier ergänzen." if IG_RE.search(url) and not og.get("og:description")
+                 else "Kein strukturiertes Rezept auf der Seite gefunden – bitte ergänzen.")
+        meta = {"title": text(titel), "quelle": url, "quelle_typ": typ, "hinzugefuegt": heute,
+                "pruefen": True, "pruefen_grund": grund}
         beschr = og.get("og:description", "")
-        pfad = leerer_platzhalter(url) or REZEPTE / f"{slugify(meta['title'])}.md"
+        platzhalter = leerer_platzhalter(url)
+        pfad = platzhalter or REZEPTE / f"{slugify(meta['title'])}.md"
         n = 2
-        while pfad.exists() and pfad != leerer_platzhalter(url):  # nie ein echtes Rezept überschreiben
+        while pfad.exists() and pfad != platzhalter:  # nie ein echtes Rezept überschreiben
             pfad = REZEPTE / f"{slugify(meta['title'])}-{n}.md"
             n += 1
         schreibe_rezept(pfad, meta, [], [], (beschr + "\n\n" + notiz).strip())
@@ -342,7 +391,7 @@ def importiere(url, notiz=""):
     meta["zeit_vorbereitung"] = iso_minuten(recipe.get("prepTime"))
     meta["zeit_gesamt"] = gesamt
     meta["quelle"] = url
-    meta["quelle_typ"] = quelle_typ(url)
+    meta["quelle_typ"] = typ
     meta["hinzugefuegt"] = heute
     meta["pruefen"] = True
     meta["pruefen_grund"] = "Automatisch importiert – Kategorien bitte kurz prüfen."
