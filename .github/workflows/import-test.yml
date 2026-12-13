@@ -1,0 +1,59 @@
+name: URL-Import testen
+
+# Läuft bei Änderungen am Importer in einem Pull Request: importiert Test-Links
+# gegen die echten Seiten (ohne etwas zu speichern) und zeigt das Ergebnis im Log.
+on:
+  pull_request:
+    paths:
+      - scripts/import_url.py
+      - .github/workflows/import-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml requests beautifulsoup4
+      - name: Test-Links importieren
+        run: |
+          FEHLER=0
+          for URL in \
+            "https://www.familie.de/feiern/plaetzchen-fuer-weihnachten-grundteig/"
+          do
+            echo "::group::$URL"
+            set +e
+            DATEI=$(python scripts/import_url.py "$URL")
+            CODE=$?
+            set -e
+            echo "Exit-Code: $CODE"
+            [ -n "$DATEI" ] && [ -f "$DATEI" ] && cat "$DATEI"
+            echo "::endgroup::"
+            { echo "### $URL"; echo "Exit-Code $CODE"; echo '```'; [ -f "$DATEI" ] && cat "$DATEI"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            [ "$CODE" = "0" ] || FEHLER=1
+            # Ein vollständiger Import hat Zutaten („- …“) und nummerierte Schritte („1. …“).
+            grep -q '^- ' "$DATEI" && grep -q '^1\. ' "$DATEI" || { echo "Zutaten oder Schritte fehlen"; FEHLER=1; }
+          done
+          exit $FEHLER
+      - name: Seitenstruktur (Diagnose)
+        if: failure()
+        run: |
+          curl -sL -A "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126 Mobile Safari/537.36" \
+            "https://www.familie.de/feiern/plaetzchen-fuer-weihnachten-grundteig/" -o seite.html
+          wc -c seite.html
+          python - <<'PY'
+          import re
+          from bs4 import BeautifulSoup
+          html = open("seite.html", encoding="utf-8", errors="replace").read()
+          soup = BeautifulSoup(html, "html.parser")
+          art = soup.find("article") or soup
+          for h in art.find_all(["h1", "h2", "h3", "h4", "strong"]):
+              print(h.name, "|", h.get_text(" ", strip=True)[:120])
+          i = html.find("Zutaten braucht")
+          print(html[i:i + 4000])
+          PY

@@ -59,7 +59,7 @@ jobs:
           if [ -n "$DATEI" ]; then
             ID=$(basename "$DATEI" .md)
             MSG="✅ Importiert: [$DATEI](../blob/main/$DATEI). In ein paar Minuten in der App: https://${GITHUB_REPOSITORY_OWNER,,}.github.io/${GITHUB_REPOSITORY#*/}/#/r/$ID"
-            [ "$CODE" = "2" ] && MSG="$MSG"$'\n\n'"⚠️ Auf der Seite war kein strukturiertes Rezept – es wurde ein Platzhalter angelegt. Bitte Zutaten und Schritte ergänzen (Datei auf GitHub bearbeiten)."
+            [ "$CODE" = "2" ] && MSG="$MSG"$'\n\n'"⚠️ Auf der Seite wurden weder Rezept-Daten noch eine Zutatenliste gefunden – es wurde ein Platzhalter angelegt. Bitte Zutaten und Schritte ergänzen (Datei auf GitHub bearbeiten). Ein erneuter Import desselben Links ersetzt den Platzhalter."
             gh issue comment "$NR" --body "$MSG"
             gh issue close "$NR"
           else
