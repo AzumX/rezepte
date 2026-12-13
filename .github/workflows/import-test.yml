@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - scripts/import_url.py
+      - scripts/diag_instagram.py
       - .github/workflows/import-test.yml
 
 permissions:
@@ -20,6 +21,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pyyaml requests beautifulsoup4
+      - name: Instagram-Diagnose (temporär)
+        run: python scripts/diag_instagram.py DCmdaw8CM78
       - name: Test-Links importieren
         run: |
           FEHLER=0
