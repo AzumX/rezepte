@@ -1,4 +1,8 @@
-"""Importiert ein Rezept von einer URL (schema.org/Recipe JSON-LD) als rezepte/<slug>.md.
+"""Importiert ein Rezept von einer URL als rezepte/<slug>.md.
+
+Reihenfolge: 1. schema.org/Recipe als JSON-LD, 2. schema.org-Microdata (itemprop),
+3. HTML-Heuristik: Überschrift „Zutaten“ + folgende Liste, Überschrift „Zubereitung“ +
+folgende Liste/Absätze (für Magazin-Artikel wie familie.de ohne Rezept-Markup).
 
 Aufruf: python scripts/import_url.py <URL> [zusätzliche Notiz]
 Gibt den Pfad der neuen Datei aus. Exit-Code 2, wenn kein Rezept gefunden wurde
@@ -16,7 +20,7 @@ from urllib.parse import urlparse
 import requests
 from bs4 import BeautifulSoup
 
-from rezeptlib import BILDER, REZEPTE, aufwand_aus_zeit, schreibe_rezept, slugify
+from rezeptlib import BILDER, REZEPTE, aufwand_aus_zeit, lese_rezept, parse_body, schreibe_rezept, slugify
 
 UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36"
 
@@ -82,6 +86,110 @@ def bild_url(img):
     if isinstance(img, dict):
         img = img.get("url")
     return img if isinstance(img, str) else None
+
+
+# ---------------------------------------------------------------- Fallbacks ohne JSON-LD
+ZUTATEN_RE = re.compile(r"^(die\s+)?(zutaten|ingredients|das brauchst du|das brauchen sie|einkaufsliste|du brauchst)\b", re.I)
+SCHRITTE_RE = re.compile(r"^(die\s+)?(zubereitung|so geht'?s|so wird'?s gemacht|anleitung|instructions|directions|"
+                         r"schritt für schritt|rezept-?anleitung|und so geht'?s)\b", re.I)
+UEBERSCHRIFTEN = ["h1", "h2", "h3", "h4", "h5", "h6"]
+LAERM = re.compile(r"(anzeige|newsletter|werbung|cookie|teilen|merken|pinterest|instagram|facebook|"
+                   r"weiterlesen|mehr zum thema|auch lecker|das könnte|bildquelle|©)", re.I)
+
+
+def microdata_recipe(soup):
+    """schema.org/Recipe als Microdata (itemprop=...)."""
+    zutaten = [text(t) for t in soup.select('[itemprop="recipeIngredient"], [itemprop="ingredients"]')]
+    if not zutaten:
+        return None
+    schritte = []
+    for t in soup.select('[itemprop="recipeInstructions"]'):
+        lis = t.find_all("li")
+        schritte += [text(li) for li in lis] if lis else [text(t)]
+    name = soup.select_one('[itemtype*="Recipe"] [itemprop="name"]')
+    yld = soup.select_one('[itemprop="recipeYield"]')
+    zeit = {k: (soup.select_one(f'[itemprop="{k}"]') or {}).get("content") or (soup.select_one(f'[itemprop="{k}"]') or {}).get("datetime")
+            for k in ("prepTime", "cookTime", "totalTime")}
+    return {"name": text(name) if name else None, "recipeIngredient": zutaten,
+            "recipeInstructions": [s for s in schritte if s],
+            "recipeYield": (yld.get("content") or text(yld)) if yld else None, **zeit}
+
+
+def _ist_ueberschrift(el):
+    """Echte Überschrift oder ein kurzer, fett gedruckter Absatz, der wie eine aussieht."""
+    if el.name in UEBERSCHRIFTEN:
+        return True
+    if el.name in ("p", "div") and len(el.get_text(strip=True)) < 60:
+        kinder = [c for c in el.children if getattr(c, "name", None) or str(c).strip()]
+        return len(kinder) == 1 and getattr(kinder[0], "name", None) in ("strong", "b")
+    return False
+
+
+def _rang(el):
+    return int(el.name[1]) if el.name in UEBERSCHRIFTEN else 7
+
+
+def _abschnitt(start, stop_re, zutaten_modus):
+    """Sammelt nach einer Überschrift Listenpunkte (bei der Zubereitung ersatzweise Absätze),
+    bis zur nächsten gleich- oder höherrangigen Überschrift oder einer, die stop_re trifft."""
+    items, absaetze, rang = [], [], _rang(start)
+    for el in start.find_all_next():
+        if el.find_parent(["nav", "header", "footer", "aside"]):
+            continue
+        if _ist_ueberschrift(el):
+            t = text(el).rstrip(":")
+            if stop_re.match(t) or (el.name in UEBERSCHRIFTEN and _rang(el) <= rang):
+                break
+            if zutaten_modus and t and len(t) < 60:
+                items.append("# " + t)  # Untergruppe, z. B. „Für den Teig“
+            continue
+        if el.name == "li" and not el.find_parent("li"):
+            t = text(el)
+            if t and len(t) < 600 and not LAERM.search(t):
+                items.append(t)
+        elif el.name == "tr" and zutaten_modus:
+            t = text(el)
+            if t and len(t) < 200:
+                items.append(t)
+        elif el.name == "p" and not zutaten_modus and not el.find_parent("li"):
+            if any(not i.startswith("# ") for i in items):
+                break  # Liste ist zu Ende, danach folgt Fließtext des Artikels
+            t = text(el)
+            if len(t) > 25 and not LAERM.search(t):
+                absaetze.append(t)
+    while items and items[-1].startswith("# "):
+        items.pop()
+    while items and items[0].startswith("# ") and zutaten_modus and len(items) > 1 and items[1].startswith("# "):
+        items.pop(0)
+    if not zutaten_modus and not any(not i.startswith("# ") for i in items):
+        return absaetze
+    return [i for i in items if zutaten_modus or not i.startswith("# ")]
+
+
+def html_heuristik(soup):
+    """Rezept aus normalem Artikel-HTML: Überschrift „Zutaten“ / „Zubereitung“ + Listen."""
+    for t in soup(["script", "style", "noscript", "template", "svg", "form"]):
+        t.decompose()
+    haupt = soup.find("article") or soup.find("main") or soup.body or soup
+    kandidaten = [el for el in haupt.find_all(UEBERSCHRIFTEN + ["p", "div"]) if _ist_ueberschrift(el)]
+    zutaten, schritte = [], []
+    for el in kandidaten:
+        t = text(el).rstrip(":")
+        if not zutaten and ZUTATEN_RE.match(t):
+            zutaten = _abschnitt(el, SCHRITTE_RE, True)
+        elif not schritte and SCHRITTE_RE.match(t):
+            schritte = _abschnitt(el, ZUTATEN_RE, False)
+    if len([z for z in zutaten if not z.startswith("#")]) < 2:
+        return None
+    h1 = haupt.find("h1") or soup.find("h1")
+    yld = None
+    for el in kandidaten:
+        if ZUTATEN_RE.match(text(el)):
+            m = re.search(r"(?:für|ca\.?)\s*(\d+)\s*(personen|portionen|stück|stk|bleche?)?", text(el), re.I)
+            yld = m.group(1) if m else None
+            break
+    return {"name": text(h1) if h1 else None, "recipeIngredient": zutaten,
+            "recipeInstructions": schritte, "recipeYield": yld, "_heuristik": True}
 
 
 WOERTER = {
@@ -162,6 +270,15 @@ def quelle_typ(url):
     return "website"
 
 
+def leerer_platzhalter(url):
+    """Ein früher angelegter Platzhalter (gleiche Quelle, noch ohne Zutaten) wird beim erneuten Import ersetzt."""
+    for f in REZEPTE.glob("*.md"):
+        meta, body = lese_rezept(f)
+        if meta.get("quelle") == url and not parse_body(body)["zutaten"]:
+            return f
+    return None
+
+
 def importiere(url, notiz=""):
     resp = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9"}, timeout=30)
     resp.raise_for_status()
@@ -174,20 +291,31 @@ def importiere(url, notiz=""):
             continue
         if recipe:
             break
+    if not recipe:
+        recipe = microdata_recipe(soup)
+    og = {m.get("property"): m.get("content") for m in soup.find_all("meta") if m.get("property")}
+    if not recipe:
+        recipe = html_heuristik(soup)
+        if recipe:
+            recipe.setdefault("image", og.get("og:image"))
+            recipe["description"] = og.get("og:description")
 
     heute = dt.date.today().isoformat()
     if not recipe:
-        og = {m.get("property"): m.get("content") for m in soup.find_all("meta") if m.get("property")}
         titel = og.get("og:title") or (soup.title.string if soup.title else None) or "Neues Rezept"
         meta = {"title": text(titel), "quelle": url, "quelle_typ": quelle_typ(url), "hinzugefuegt": heute,
                 "pruefen": True, "pruefen_grund": "Kein strukturiertes Rezept auf der Seite gefunden – bitte ergänzen."}
         beschr = og.get("og:description", "")
-        pfad = REZEPTE / f"{slugify(meta['title'])}.md"
+        pfad = leerer_platzhalter(url) or REZEPTE / f"{slugify(meta['title'])}.md"
+        n = 2
+        while pfad.exists() and pfad != leerer_platzhalter(url):  # nie ein echtes Rezept überschreiben
+            pfad = REZEPTE / f"{slugify(meta['title'])}-{n}.md"
+            n += 1
         schreibe_rezept(pfad, meta, [], [], (beschr + "\n\n" + notiz).strip())
         return pfad, False
 
-    titel = text(recipe.get("name") or "Neues Rezept")
-    zutaten = [text(z) for z in recipe.get("recipeIngredient") or recipe.get("ingredients") or []]
+    titel = text(recipe.get("name") or og.get("og:title") or "Neues Rezept")
+    zutaten = [z if str(z).startswith("# ") else text(z) for z in recipe.get("recipeIngredient") or recipe.get("ingredients") or []]
     schritte = schritte_aus(recipe.get("recipeInstructions"))
     extra = " ".join(str(recipe.get(k) or "") for k in ("recipeCategory", "recipeCuisine", "keywords"))
     meta = {"title": titel}
@@ -207,11 +335,17 @@ def importiere(url, notiz=""):
     meta["hinzugefuegt"] = heute
     meta["pruefen"] = True
     meta["pruefen_grund"] = "Automatisch importiert – Kategorien bitte kurz prüfen."
+    if recipe.get("_heuristik"):
+        meta["pruefen_grund"] = ("Ohne Rezept-Markup aus dem Seitentext gelesen – Zutaten, Schritte, "
+                                 "Portionen und Kategorien bitte prüfen.")
+        if not schritte:
+            meta["pruefen_grund"] += " Zubereitung fehlt."
 
     slug = slugify(titel)
-    pfad = REZEPTE / f"{slug}.md"
+    platzhalter = leerer_platzhalter(url)
+    pfad = platzhalter or REZEPTE / f"{slug}.md"
     n = 2
-    while pfad.exists():
+    while pfad.exists() and pfad != platzhalter:
         pfad = REZEPTE / f"{slug}-{n}.md"
         n += 1
     slug = pfad.stem
