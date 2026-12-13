@@ -15,7 +15,7 @@ import html
 import json
 import re
 import sys
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 from bs4 import BeautifulSoup
@@ -89,12 +89,18 @@ def bild_url(img):
 
 
 # ---------------------------------------------------------------- Fallbacks ohne JSON-LD
-ZUTATEN_RE = re.compile(r"^(die\s+)?(zutaten|ingredients|das brauchst du|das brauchen sie|einkaufsliste|du brauchst)\b", re.I)
-SCHRITTE_RE = re.compile(r"^(die\s+)?(zubereitung|so geht'?s|so wird'?s gemacht|anleitung|instructions|directions|"
-                         r"schritt für schritt|rezept-?anleitung|und so geht'?s)\b", re.I)
+# Überschriften werden nur bis 90 Zeichen betrachtet; das Stichwort darf irgendwo stehen
+# („Diese Zutaten braucht ihr für etwa zwei bis drei Bleche:“).
+ZUTATEN_RE = re.compile(r"\b(zutaten|ingredients|das brauchst du|das braucht ihr|das brauchen sie|einkaufsliste|du brauchst|ihr braucht)\b", re.I)
+SCHRITTE_RE = re.compile(r"\b(zubereitung|so geht'?s|so wird'?s gemacht|so wird.{0,30}gemacht|so gelingt|so backt|so backen|"
+                         r"so macht|anleitung|instructions|directions|schritt für schritt|und so geht)", re.I)
 UEBERSCHRIFTEN = ["h1", "h2", "h3", "h4", "h5", "h6"]
 LAERM = re.compile(r"(anzeige|newsletter|werbung|cookie|teilen|merken|pinterest|instagram|facebook|"
                    r"weiterlesen|mehr zum thema|auch lecker|das könnte|bildquelle|©)", re.I)
+
+
+ZAHLWOERTER = {"ein": "1", "eine": "1", "einen": "1", "zwei": "2", "drei": "3", "vier": "4", "fünf": "5",
+               "sechs": "6", "acht": "8", "zehn": "10", "zwölf": "12"}
 
 
 def microdata_recipe(soup):
@@ -138,7 +144,7 @@ def _abschnitt(start, stop_re, zutaten_modus):
             continue
         if _ist_ueberschrift(el):
             t = text(el).rstrip(":")
-            if stop_re.match(t) or (el.name in UEBERSCHRIFTEN and _rang(el) <= rang):
+            if stop_re.search(t) or (el.name in UEBERSCHRIFTEN and _rang(el) <= rang):
                 break
             if zutaten_modus and t and len(t) < 60:
                 items.append("# " + t)  # Untergruppe, z. B. „Für den Teig“
@@ -171,21 +177,25 @@ def html_heuristik(soup):
     for t in soup(["script", "style", "noscript", "template", "svg", "form"]):
         t.decompose()
     haupt = soup.find("article") or soup.find("main") or soup.body or soup
-    kandidaten = [el for el in haupt.find_all(UEBERSCHRIFTEN + ["p", "div"]) if _ist_ueberschrift(el)]
+    kandidaten = [el for el in haupt.find_all(UEBERSCHRIFTEN + ["p", "div"])
+                  if _ist_ueberschrift(el) and len(text(el)) <= 90 and not el.find_parent(["nav", "aside"])]
     zutaten, schritte = [], []
     for el in kandidaten:
         t = text(el).rstrip(":")
-        if not zutaten and ZUTATEN_RE.match(t):
+        if not zutaten and ZUTATEN_RE.search(t):
             zutaten = _abschnitt(el, SCHRITTE_RE, True)
-        elif not schritte and SCHRITTE_RE.match(t):
+        elif not schritte and SCHRITTE_RE.search(t):
             schritte = _abschnitt(el, ZUTATEN_RE, False)
     if len([z for z in zutaten if not z.startswith("#")]) < 2:
         return None
     h1 = haupt.find("h1") or soup.find("h1")
     yld = None
     for el in kandidaten:
-        if ZUTATEN_RE.match(text(el)):
-            m = re.search(r"(?:für|ca\.?)\s*(\d+)\s*(personen|portionen|stück|stk|bleche?)?", text(el), re.I)
+        if ZUTATEN_RE.search(text(el)):
+            t = text(el).lower()
+            for wort, zahl in ZAHLWOERTER.items():
+                t = re.sub(rf"\b{wort}\b", zahl, t)
+            m = re.search(r"(?:für|ca\.?|etwa)\s*(?:ca\.?|etwa)?\s*(\d+)", t)
             yld = m.group(1) if m else None
             break
     return {"name": text(h1) if h1 else None, "recipeIngredient": zutaten,
@@ -297,7 +307,7 @@ def importiere(url, notiz=""):
     if not recipe:
         recipe = html_heuristik(soup)
         if recipe:
-            recipe.setdefault("image", og.get("og:image"))
+            recipe.setdefault("image", urljoin(url, og.get("og:image") or "") if og.get("og:image") else None)
             recipe["description"] = og.get("og:description")
 
     heute = dt.date.today().isoformat()
@@ -351,6 +361,8 @@ def importiere(url, notiz=""):
     slug = pfad.stem
 
     bild = bild_url(recipe.get("image"))
+    if bild:
+        bild = urljoin(url, bild)
     if bild:
         try:
             r = requests.get(bild, headers={"User-Agent": UA}, timeout=30)

@@ -48,7 +48,10 @@ jobs:
           import re
           from bs4 import BeautifulSoup
           html = open("seite.html", encoding="utf-8", errors="replace").read()
-          for m in re.finditer(r"Zutaten|Zubereitung|recipeIngredient|ld\+json", html):
-              print("-----", m.group(), m.start())
-              print(html[max(0, m.start() - 400): m.start() + 900])
+          soup = BeautifulSoup(html, "html.parser")
+          art = soup.find("article") or soup
+          for h in art.find_all(["h1", "h2", "h3", "h4", "strong"]):
+              print(h.name, "|", h.get_text(" ", strip=True)[:120])
+          i = html.find("Zutaten braucht")
+          print(html[i:i + 4000])
           PY
