@@ -1,0 +1,40 @@
+name: URL-Import testen
+
+# Läuft bei Änderungen am Importer in einem Pull Request: importiert Test-Links
+# gegen die echten Seiten (ohne etwas zu speichern) und zeigt das Ergebnis im Log.
+on:
+  pull_request:
+    paths:
+      - scripts/import_url.py
+      - .github/workflows/import-test.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml requests beautifulsoup4
+      - name: Test-Links importieren
+        run: |
+          FEHLER=0
+          for URL in \
+            "https://www.familie.de/feiern/plaetzchen-fuer-weihnachten-grundteig/"
+          do
+            echo "::group::$URL"
+            set +e
+            DATEI=$(python scripts/import_url.py "$URL")
+            CODE=$?
+            set -e
+            echo "Exit-Code: $CODE"
+            [ -n "$DATEI" ] && [ -f "$DATEI" ] && cat "$DATEI"
+            echo "::endgroup::"
+            { echo "### $URL"; echo "Exit-Code $CODE"; echo '```'; [ -f "$DATEI" ] && cat "$DATEI"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            [ "$CODE" = "0" ] || FEHLER=1
+          done
+          exit $FEHLER
