@@ -46,6 +46,20 @@ jobs:
             fi
           done
           exit $FEHLER
+      - name: Instagram-Einbett-Ansicht (Diagnose)
+        run: |
+          python - <<'PY'
+          import re, requests
+          import sys; sys.path.insert(0, "scripts")
+          from import_url import UA
+          r = requests.get("https://www.instagram.com/p/DCmdaw8CM78/embed/captioned/", headers={"User-Agent": UA}, timeout=30)
+          t = r.text
+          print("Status", r.status_code, "Länge", len(t), "URL", r.url)
+          print("Klasse Caption:", 'class="Caption"' in t, "| EmbeddedMediaImage:", "EmbeddedMediaImage" in t)
+          for k in ("caption", "edge_media_to_caption", "contextJSON", "gql_data", "login"):
+              i = t.find(k)
+              print("---", k, i, t[max(0, i - 100):i + 500].replace("\n", " ") if i >= 0 else "")
+          PY
       - name: Seitenstruktur (Diagnose)
         if: failure()
         run: |
