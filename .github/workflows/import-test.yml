@@ -6,6 +6,9 @@ on:
   pull_request:
     paths:
       - scripts/import_url.py
+      - scripts/beitragstext.py
+      - scripts/ocr_bilder.py
+      - scripts/testdaten/**
       - .github/workflows/import-test.yml
 
 permissions:
@@ -19,13 +22,27 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pyyaml requests beautifulsoup4
+      - run: pip install pyyaml requests beautifulsoup4 pillow
+      - name: Instagram-Link mit Screenshot der Beschreibung (Texterkennung)
+        run: |
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-deu > /dev/null
+          mkdir -p "$RUNNER_TEMP/shots"
+          cp scripts/testdaten/instagram-beschreibung.png "$RUNNER_TEMP/shots/bild-1.jpg"
+          python -c "import sys; sys.path.insert(0, 'scripts'); import ocr_bilder as o; from PIL import Image; open(sys.argv[1] + '/text.txt', 'w').write(o.ocr(Image.open('scripts/testdaten/instagram-beschreibung.png')))" "$RUNNER_TEMP/shots"
+          echo "--- erkannter Text"; cat "$RUNNER_TEMP/shots/text.txt"
+          DATEI=$(SCREENSHOT_ORDNER="$RUNNER_TEMP/shots" python scripts/import_url.py "https://www.instagram.com/reel/TEST123/?igsh=abc")
+          echo "--- $DATEI"; cat "$DATEI"
+          grep -q '^- 250 g Pasta' "$DATEI" && grep -q '^3\. ' "$DATEI" && grep -q 'screenshot-1' "$DATEI"
       - name: Test-Links importieren
         run: |
           FEHLER=0
-          for URL in \
-            "https://www.familie.de/feiern/plaetzchen-fuer-weihnachten-grundteig/"
+          # Links mit „#optional“ dürfen fehlschlagen (z. B. Instagram, das Server manchmal sperrt) – nur Warnung.
+          for EINTRAG in \
+            "https://www.familie.de/feiern/plaetzchen-fuer-weihnachten-grundteig/" \
+            "https://www.instagram.com/reel/DCmdaw8CM78/#optional"
           do
+            URL="${EINTRAG%#optional}"
+            OPTIONAL=$([ "$URL" != "$EINTRAG" ] && echo 1 || true)
             echo "::group::$URL"
             set +e
             DATEI=$(python scripts/import_url.py "$URL")
@@ -35,9 +52,10 @@ jobs:
             [ -n "$DATEI" ] && [ -f "$DATEI" ] && cat "$DATEI"
             echo "::endgroup::"
             { echo "### $URL"; echo "Exit-Code $CODE"; echo '```'; [ -f "$DATEI" ] && cat "$DATEI"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            [ "$CODE" = "0" ] || FEHLER=1
-            # Ein vollständiger Import hat Zutaten („- …“) und nummerierte Schritte („1. …“).
-            grep -q '^- ' "$DATEI" && grep -q '^1\. ' "$DATEI" || { echo "Zutaten oder Schritte fehlen"; FEHLER=1; }
+            # Ein vollständiger Import hat Exit-Code 0, Zutaten („- …“) und nummerierte Schritte („1. …“).
+            if [ "$CODE" != "0" ] || ! grep -q '^- ' "$DATEI" || ! grep -q '^1\. ' "$DATEI"; then
+              if [ -n "$OPTIONAL" ]; then echo "::warning::Import unvollständig: $URL"; else echo "::error::Import unvollständig: $URL"; FEHLER=1; fi
+            fi
           done
           exit $FEHLER
       - name: Seitenstruktur (Diagnose)
