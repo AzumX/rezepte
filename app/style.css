@@ -84,6 +84,11 @@ legend { font-weight: 700; margin-bottom: 6px; }
 .zutaten li:last-child { border-bottom: 0; }
 .zutaten .menge { min-width: 5.5em; font-weight: 700; text-align: right; flex: none; }
 .zutaten li.gruppe { font-weight: 700; background: var(--akzent-hell); cursor: default; }
+.zutaten li.gruppe label { display: flex; align-items: center; gap: 10px; flex: 1; cursor: pointer; }
+.zutaten li.gruppe input { width: 20px; height: 20px; accent-color: var(--akzent); flex: none; }
+.auswahl-kopf { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; color: var(--grau); font-size: .9rem; }
+.knopf.klebt { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom)); display: block; margin: 0 auto; box-shadow: 0 2px 12px rgba(0, 0, 0, .3); }
+.knopf:disabled { background: var(--linie); color: var(--grau); cursor: default; }
 .zutaten li.abgehakt { opacity: .4; text-decoration: line-through; }
 .schritte { padding-left: 1.4em; }
 .schritte li { margin-bottom: 12px; padding-left: 4px; }
