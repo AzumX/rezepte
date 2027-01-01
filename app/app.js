@@ -20,6 +20,7 @@ const state = {
   portionen: JSON.parse(localStorage.getItem("portionen") || "{}"),
   ausgeblendet: JSON.parse(localStorage.getItem("ausgeblendet") || "[]"),
   geprueft: JSON.parse(localStorage.getItem("geprueft") || "[]"),
+  auswahl: JSON.parse(localStorage.getItem("auswahl") || "{}"),   // Rezept-ID -> gewählte Sorten
   status: localStorage.getItem("status") || "",   // "", "pruefen", "ausgeblendet"
 };
 const istPruefen = (r) => r.pruefen && !state.geprueft.includes(r.id);
@@ -35,6 +36,7 @@ const speichern = () => {
   localStorage.setItem("portionen", JSON.stringify(state.portionen));
   localStorage.setItem("ausgeblendet", JSON.stringify(state.ausgeblendet));
   localStorage.setItem("geprueft", JSON.stringify(state.geprueft));
+  localStorage.setItem("auswahl", JSON.stringify(state.auswahl));
   localStorage.setItem("status", state.status);
 };
 
@@ -201,6 +203,9 @@ function zeigeRezept(id) {
   if (!r) { $("#inhalt").innerHTML = `<p class="leer">Rezept nicht gefunden. <a href="#/">Zur Übersicht</a></p>`; return; }
   const basis = r.portionen || 1;
   let portionen = state.portionen[id] || basis;
+  // Ideensammlung (auswahl: true): Jede Zutatengruppe ist eine Sorte, nur gewählte kommen auf die Einkaufsliste.
+  const sorten = r.auswahl ? [...new Set((r.zutaten || []).map((z) => z.gruppe).filter(Boolean))] : [];
+  const gewaehlt = new Set((state.auswahl[id] || []).filter((s) => sorten.includes(s)));
 
   const meta = Object.keys(KAT_NAMEN).flatMap((k) => alsListe(r[k]).map((v) =>
     `<a class="chip" href="#/" data-k="${esc(k)}" data-v="${esc(v)}">${esc(k === "aufwand" ? AUFWAND_TEXT[v] || v : v)}</a>`)).join("");
@@ -232,8 +237,10 @@ function zeigeRezept(id) {
             <button type="button" id="mehr" aria-label="mehr">+</button>
           </div>
         </div>
+        ${sorten.length ? `<div class="auswahl-kopf"><span>Sorten ankreuzen, die auf die Einkaufsliste sollen.</span>
+          <button type="button" class="knopf-link" id="alle-sorten"></button></div>` : ""}
         <ul class="zutaten" id="zutaten"></ul>
-        ${r.zutaten?.length ? `<button type="button" class="knopf" id="auf-liste">🛒 Auf die Einkaufsliste</button>` : ""}
+        ${r.zutaten?.length ? `<button type="button" class="knopf${sorten.length ? " klebt" : ""}" id="auf-liste">🛒 Auf die Einkaufsliste</button>` : ""}
       </section>
 
       <section>
@@ -274,13 +281,39 @@ function zeigeRezept(id) {
     let gruppe = null;
     $("#zutaten").innerHTML = (r.zutaten || []).map((z, i) => {
       let kopf = "";
-      if (z.gruppe !== gruppe) { gruppe = z.gruppe; if (gruppe) kopf = `<li class="gruppe">${esc(gruppe)}</li>`; }
+      if (z.gruppe !== gruppe) { gruppe = z.gruppe; if (gruppe) kopf = sorten.length
+        ? `<li class="gruppe"><label><input type="checkbox" value="${esc(gruppe)}"${gewaehlt.has(gruppe) ? " checked" : ""}> ${esc(gruppe)}</label></li>`
+        : `<li class="gruppe">${esc(gruppe)}</li>`; }
       return `${kopf}<li data-i="${i}"><span class="menge">${esc(mengeText(z, f))}</span> <span>${esc(z.name)}</span></li>`;
     }).join("");
     $("#portionen").textContent = portionen;
     $("#zutaten").querySelectorAll("li[data-i]").forEach((li) => li.onclick = () => li.classList.toggle("abgehakt"));
+    $("#zutaten").querySelectorAll("input").forEach((c) => c.onchange = () => {
+      c.checked ? gewaehlt.add(c.value) : gewaehlt.delete(c.value);
+      merkeAuswahl();
+    });
+  };
+  const listenText = () => !sorten.length ? "🛒 Auf die Einkaufsliste"
+    : gewaehlt.size ? `🛒 ${gewaehlt.size} ${gewaehlt.size === 1 ? "Sorte" : "Sorten"} auf die Einkaufsliste` : "🛒 Erst Sorten ankreuzen";
+  const zeichneAuswahl = () => {
+    $("#auf-liste").textContent = listenText();
+    $("#auf-liste").disabled = !gewaehlt.size;
+    $("#alle-sorten").textContent = gewaehlt.size === sorten.length ? "Keine" : "Alle";
+  };
+  const merkeAuswahl = () => {
+    if (gewaehlt.size) state.auswahl[id] = [...gewaehlt]; else delete state.auswahl[id];
+    speichern(); zeichneAuswahl();
   };
   zeichneZutaten();
+  if (sorten.length) {
+    zeichneAuswahl();
+    $("#alle-sorten").onclick = () => {
+      const alle = gewaehlt.size < sorten.length;
+      gewaehlt.clear();
+      if (alle) sorten.forEach((s) => gewaehlt.add(s));
+      merkeAuswahl(); zeichneZutaten();
+    };
+  }
   const setze = (n) => { portionen = Math.max(1, n); state.portionen[id] = portionen; if (portionen === basis) delete state.portionen[id]; speichern(); zeichneZutaten(); };
   $("#weniger").onclick = () => setze(portionen - 1);
   $("#mehr").onclick = () => setze(portionen + 1);
@@ -288,10 +321,13 @@ function zeigeRezept(id) {
   const knopf = $("#auf-liste");
   if (knopf) knopf.onclick = () => {
     const f = portionen / basis;
-    for (const z of r.zutaten) zurListe(z, f, r);
+    for (const z of r.zutaten) {
+      if (!sorten.length) zurListe(z, f, r);
+      else if (gewaehlt.has(z.gruppe)) zurListe(z, f, { title: z.gruppe });
+    }
     speichern(); aktualisiereBadges();
     knopf.textContent = "✓ Hinzugefügt";
-    setTimeout(() => (knopf.textContent = "🛒 Auf die Einkaufsliste"), 1500);
+    setTimeout(() => (knopf.textContent = listenText()), 1500);
   };
   $("#inhalt").querySelectorAll(".chips a").forEach((a) => a.onclick = () => {
     state.filter = { [a.dataset.k]: [a.dataset.v] }; state.suche = ""; $("#suche").value = "";

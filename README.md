@@ -62,6 +62,7 @@ Die Mengen werden automatisch erkannt („1 ½ EL“, „2-3 Zehen“, „200ml�
   `naehrwerte: {kcal: 520, eiweiss: 30, kohlenhydrate: 45, zucker: 8, fett: 22, ballaststoffe: 6, quelle: "laut Rezept"}`.
   In der App: Teilen/Kopieren/CSV pro Portion oder pro 100 g. Jedes Rezept hat außerdem eine Seite `r/<id>.html` mit schema.org-Daten für den Rezept-Import per Link (MyFitnessPal, Cronometer …).
 - **Varianten:** Gruppen gleicher Gerichte stehen in `daten/varianten.yaml`.
+- **Ideensammlungen:** Mit `auswahl: true` im Frontmatter ist jede Zwischenüberschrift unter „Zutaten“ eine ankreuzbare Sorte; nur gewählte Sorten kommen auf die Einkaufsliste (Beispiel: `raclette-pfaennchen.md`). Nährwerte werden dafür nicht berechnet.
 - **Prüfliste:** Filter → Status „zu prüfen“. „Als geprüft markieren“ legt ein Issue `Geprüft: <id>` an; die Action entfernt dann `pruefen` aus der Datei.
 - **Ausblenden:** pro Gerät in der App (wird im Browser gespeichert).
 - **Private Screenshots** (Chats): `privat: true` und `bilder: [../bilder/privat.svg]` statt des Originals.

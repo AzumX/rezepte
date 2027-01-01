@@ -31,7 +31,8 @@ def main(ziel):
         r["datei"] = f"rezepte/{pfad.name}"
         r["bilder"] = [b.replace("../", "") for b in meta.get("bilder", [])]
         r.update(teile)
-        nw = naehrwerte(r)
+        # Bei Ideensammlungen wäre die Summe über alle Sorten sinnlos.
+        nw = None if r.get("auswahl") else naehrwerte(r)
         if nw:
             r["naehrwerte"] = nw
         rezepte.append(r)
